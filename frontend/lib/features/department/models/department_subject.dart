@@ -37,7 +37,8 @@ class DepartmentSubject {
       id: json['_id'] as String? ?? json['id'] as String?,
       name: json['subjectName'] as String? ?? json['name'] as String? ?? '',
       teacher: teacherName,
-      rollNumber: json['subjectCode'] as String? ?? json['rollNumber'] as String? ?? '',
+      rollNumber:
+          json['subjectCode'] as String? ?? json['rollNumber'] as String? ?? '',
       attendancePercent: (json['attendancePercent'] as num?)?.toInt() ?? 85,
       subjectCode: json['subjectCode'] as String?,
       semester: json['semester'] as int?,

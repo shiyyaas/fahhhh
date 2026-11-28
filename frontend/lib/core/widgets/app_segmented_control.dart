@@ -76,8 +76,12 @@ class AppSegmentedControl extends StatelessWidget {
                     labels[index],
                     style: TextStyle(
                       fontSize: 14,
-                      fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
-                      color: isSelected ? AppColors.background : const Color(0xFF404752),
+                      fontWeight: isSelected
+                          ? FontWeight.bold
+                          : FontWeight.w600,
+                      color: isSelected
+                          ? AppColors.background
+                          : const Color(0xFF404752),
                     ),
                   ),
                 ),
@@ -104,9 +108,13 @@ class AppSegmentedControl extends StatelessWidget {
               duration: const Duration(milliseconds: 150),
               height: 30,
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              margin: EdgeInsets.only(right: index == labels.length - 1 ? 0 : 8),
+              margin: EdgeInsets.only(
+                right: index == labels.length - 1 ? 0 : 8,
+              ),
               decoration: BoxDecoration(
-                color: isSelected ? const Color(0xFF47494C) : AppColors.background,
+                color: isSelected
+                    ? const Color(0xFF47494C)
+                    : AppColors.background,
                 borderRadius: BorderRadius.circular(16),
                 border: isSelected
                     ? null
@@ -119,7 +127,9 @@ class AppSegmentedControl extends StatelessWidget {
                     fontFamily: 'Inter',
                     fontWeight: FontWeight.bold,
                     fontSize: 14,
-                    color: isSelected ? AppColors.background : const Color(0xFF4B4A4A),
+                    color: isSelected
+                        ? AppColors.background
+                        : const Color(0xFF4B4A4A),
                   ),
                 ),
               ),
@@ -142,12 +152,16 @@ class AppSegmentedControl extends StatelessWidget {
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 200),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              margin: EdgeInsets.only(right: index == labels.length - 1 ? 0 : 8),
+              margin: EdgeInsets.only(
+                right: index == labels.length - 1 ? 0 : 8,
+              ),
               decoration: BoxDecoration(
                 color: isSelected ? AppColors.primary : AppColors.background,
                 borderRadius: BorderRadius.circular(AppRadius.full),
                 border: Border.all(
-                  color: isSelected ? AppColors.primary : AppColors.enabledBorder,
+                  color: isSelected
+                      ? AppColors.primary
+                      : AppColors.enabledBorder,
                 ),
               ),
               child: Text(

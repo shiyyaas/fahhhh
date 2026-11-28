@@ -72,10 +72,17 @@ async (req, res) => {
 
     try {
 
+        const recipientIds =
+            Array.isArray(req.notificationRecipientIds) &&
+            req.notificationRecipientIds.length > 0
+                ? req.notificationRecipientIds
+                : [req.params.userId];
+
         const notifications =
             await Notification.find({
-                recipientId:
-                    req.params.userId
+                recipientId: {
+                    $in: recipientIds
+                }
             })
             .sort({
                 createdAt: -1

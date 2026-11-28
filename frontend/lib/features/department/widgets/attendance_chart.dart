@@ -94,22 +94,18 @@ class _AttendanceChartState extends State<AttendanceChart>
       vsync: this,
       duration: const Duration(milliseconds: 450),
     );
-    _morphAnimation = CurvedAnimation(
-      parent: _morphController,
-      curve: Curves.easeInOutCubic,
-    )..addListener(() {
-        setState(() {
-          final t = _morphAnimation.value;
-          for (int i = 0; i < _currentValues.length; i++) {
-            _currentValues[i] = ui.lerpDouble(
-                  _previousValues[i],
-                  _targetValues[i],
-                  t,
-                ) ??
-                _targetValues[i];
-          }
-        });
-      });
+    _morphAnimation =
+        CurvedAnimation(parent: _morphController, curve: Curves.easeInOutCubic)
+          ..addListener(() {
+            setState(() {
+              final t = _morphAnimation.value;
+              for (int i = 0; i < _currentValues.length; i++) {
+                _currentValues[i] =
+                    ui.lerpDouble(_previousValues[i], _targetValues[i], t) ??
+                    _targetValues[i];
+              }
+            });
+          });
 
     _revealController.forward();
   }
@@ -208,10 +204,7 @@ class _AttendanceChartState extends State<AttendanceChart>
           ),
 
           // Box horizontal divider line
-          Container(
-            height: 1,
-            color: Colors.black,
-          ),
+          Container(height: 1, color: Colors.black),
 
           // Chart Plot Area
           Expanded(
@@ -220,7 +213,10 @@ class _AttendanceChartState extends State<AttendanceChart>
               builder: (context, _) {
                 return LayoutBuilder(
                   builder: (context, constraints) {
-                    final chartSize = Size(constraints.maxWidth, constraints.maxHeight);
+                    final chartSize = Size(
+                      constraints.maxWidth,
+                      constraints.maxHeight,
+                    );
                     return GestureDetector(
                       onTapDown: (details) =>
                           _handleTouch(details.localPosition, chartSize),
@@ -260,7 +256,10 @@ class _AttendanceChartState extends State<AttendanceChart>
 
     final double step = plotWidth / (_currentValues.length - 1);
     final double relativeX = (localPos.dx - plotLeft).clamp(0.0, plotWidth);
-    final int nearestIndex = (relativeX / step).round().clamp(0, _currentValues.length - 1);
+    final int nearestIndex = (relativeX / step).round().clamp(
+      0,
+      _currentValues.length - 1,
+    );
 
     setState(() {
       _activeTouchIndex = nearestIndex;
@@ -300,10 +299,7 @@ class _FilterPill extends StatelessWidget {
   final int selectedIndex;
   final ValueChanged<int> onSelected;
 
-  const _FilterPill({
-    required this.selectedIndex,
-    required this.onSelected,
-  });
+  const _FilterPill({required this.selectedIndex, required this.onSelected});
 
   static const List<String> _options = ['1w', '1m', 'All'];
 
@@ -330,7 +326,9 @@ class _FilterPill extends StatelessWidget {
               height: 15,
               margin: const EdgeInsets.symmetric(horizontal: 2),
               decoration: BoxDecoration(
-                color: isSelected ? const Color(0xFFC7C7C7) : Colors.transparent,
+                color: isSelected
+                    ? const Color(0xFFC7C7C7)
+                    : Colors.transparent,
                 border: isSelected
                     ? Border.all(color: const Color(0xFF7C7C7C), width: 0.5)
                     : null,
@@ -348,7 +346,10 @@ class _FilterPill extends StatelessWidget {
     );
   }
 
-  Widget _gradientFilterText(String text, {FontWeight fontWeight = FontWeight.w400}) {
+  Widget _gradientFilterText(
+    String text, {
+    FontWeight fontWeight = FontWeight.w400,
+  }) {
     return ShaderMask(
       shaderCallback: (bounds) => const LinearGradient(
         begin: Alignment.topCenter,
@@ -422,18 +423,11 @@ class _AttendanceSplineChartPainter extends CustomPainter {
       final double y = plotTop + (plotHeight * i / (_yLabels.length - 1));
 
       // Horizontal grid line across the plot
-      canvas.drawLine(
-        Offset(plotLeft, y),
-        Offset(plotRight, y),
-        gridPaint,
-      );
+      canvas.drawLine(Offset(plotLeft, y), Offset(plotRight, y), gridPaint);
 
       // Y-axis label (aligned left)
       final tp = _textPainter(_yLabels[i], yLabelStyle);
-      tp.paint(
-        canvas,
-        Offset(plotLeft - tp.width - 4, y - tp.height / 2),
-      );
+      tp.paint(canvas, Offset(plotLeft - tp.width - 4, y - tp.height / 2));
     }
 
     // 2. Draw Vertical Grid Lines & X-Axis Labels (Sun..Sat)
@@ -442,19 +436,12 @@ class _AttendanceSplineChartPainter extends CustomPainter {
       final double x = plotLeft + i * xStep;
 
       // Vertical grid line
-      canvas.drawLine(
-        Offset(x, plotTop),
-        Offset(x, plotBottom),
-        gridPaint,
-      );
+      canvas.drawLine(Offset(x, plotTop), Offset(x, plotBottom), gridPaint);
 
       // X-axis day label (centered under vertical line)
       if (i < _xLabels.length) {
         final tp = _textPainter(_xLabels[i], yLabelStyle);
-        tp.paint(
-          canvas,
-          Offset(x - tp.width / 2, plotBottom + 6),
-        );
+        tp.paint(canvas, Offset(x - tp.width / 2, plotBottom + 6));
       }
     }
 
@@ -463,7 +450,8 @@ class _AttendanceSplineChartPainter extends CustomPainter {
     for (int i = 0; i < values.length; i++) {
       final double x = plotLeft + i * xStep;
       // Animate entry from baseline up to value
-      final double animatedVal = _minValue + (values[i] - _minValue) * revealProgress;
+      final double animatedVal =
+          _minValue + (values[i] - _minValue) * revealProgress;
       final double y = _yForValue(animatedVal, plotTop, plotBottom);
       points.add(Offset(x, y));
     }
@@ -511,16 +499,15 @@ class _AttendanceSplineChartPainter extends CustomPainter {
       ..shader = const LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
-        colors: [
-          AppColors.gradientTop,
-          AppColors.gradientBottom,
-        ],
+        colors: [AppColors.gradientTop, AppColors.gradientBottom],
       ).createShader(Rect.fromLTWH(plotLeft, plotTop, plotWidth, plotHeight));
 
     canvas.drawPath(splinePath, strokePaint);
 
     // 7. Interactive Touch / Scrub Indicator and Tooltip
-    if (activeIndex != null && activeIndex! >= 0 && activeIndex! < points.length) {
+    if (activeIndex != null &&
+        activeIndex! >= 0 &&
+        activeIndex! < points.length) {
       _drawTouchIndicator(
         canvas,
         points[activeIndex!],

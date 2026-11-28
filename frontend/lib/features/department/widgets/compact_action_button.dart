@@ -132,10 +132,7 @@ class _CompactActionButtonState extends State<CompactActionButton> {
           decoration: BoxDecoration(
             color: _backgroundColor,
             borderRadius: BorderRadius.circular(AppRadius.pill),
-            border: Border.all(
-              color: _borderColor,
-              width: 1.2,
-            ),
+            border: Border.all(color: _borderColor, width: 1.2),
             boxShadow: _boxShadow,
           ),
           child: Row(

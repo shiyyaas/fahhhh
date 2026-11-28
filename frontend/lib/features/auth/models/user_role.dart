@@ -1,4 +1,1 @@
-enum UserRole {
-  student,
-  teacher,
-}
+enum UserRole { student, teacher }

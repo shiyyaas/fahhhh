@@ -1,4 +1,3 @@
-
 /// A student entry shown in the Department - Students list.
 class DepartmentStudent {
   final String? id;
@@ -40,9 +39,8 @@ class DepartmentStudent {
     return DepartmentStudent(
       id: json['_id'] as String? ?? json['id'] as String?,
       name: json['studentName'] as String? ?? json['name'] as String? ?? '',
-      rollNumber: json['registerNo'] as String? ??
-          json['rollNumber'] as String? ??
-          '',
+      rollNumber:
+          json['registerNo'] as String? ?? json['rollNumber'] as String? ?? '',
       email: json['email'] as String?,
       phoneNo: json['phoneNo'] as String?,
       apaarId: json['apaarId'] as String?,

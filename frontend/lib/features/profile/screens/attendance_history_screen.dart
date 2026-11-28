@@ -23,7 +23,8 @@ class AttendanceHistoryScreen extends ConsumerStatefulWidget {
       _AttendanceHistoryScreenState();
 }
 
-class _AttendanceHistoryScreenState extends ConsumerState<AttendanceHistoryScreen> {
+class _AttendanceHistoryScreenState
+    extends ConsumerState<AttendanceHistoryScreen> {
   late DateTime _currentMonth;
   DateTime? _selectedDay;
 
@@ -68,24 +69,38 @@ class _AttendanceHistoryScreenState extends ConsumerState<AttendanceHistoryScree
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider).user;
-    final studentId = user?.id ?? '';
+    final studentId = user?.studentId ?? user?.profileId ?? user?.id ?? '';
     final historyAsync = ref.watch(studentAttendanceHistoryProvider(studentId));
 
     final Map<DateTime, DayAttendanceStatus> attendanceData = {};
+    final Map<DateTime, List<Map<String, dynamic>>> recordsByDay = {};
     if (historyAsync is AsyncData) {
       final records = historyAsync.value!;
       for (final r in records) {
         if (r is Map && r['date'] != null) {
-          final dt = DateTime.tryParse(r['date'].toString());
+          final dt = DateTime.tryParse(r['date'].toString())?.toLocal();
           if (dt != null) {
             final key = DateTime(dt.year, dt.month, dt.day);
-            final statusStr = r['status']?.toString();
-            if (statusStr == 'Present') {
-              attendanceData[key] = DayAttendanceStatus.present;
-            } else if (statusStr == 'Absent') {
-              attendanceData[key] = DayAttendanceStatus.absent;
-            }
+            recordsByDay
+                .putIfAbsent(key, () => [])
+                .add(Map<String, dynamic>.from(r));
           }
+        }
+      }
+      for (final entry in recordsByDay.entries) {
+        final dayRecords = entry.value;
+        final allPresent = dayRecords.every(
+          (r) => r['status']?.toString().toLowerCase() == 'present',
+        );
+        final allAbsent = dayRecords.every(
+          (r) => r['status']?.toString().toLowerCase() == 'absent',
+        );
+        if (allPresent) {
+          attendanceData[entry.key] = DayAttendanceStatus.present;
+        } else if (allAbsent) {
+          attendanceData[entry.key] = DayAttendanceStatus.absent;
+        } else {
+          attendanceData[entry.key] = DayAttendanceStatus.partial;
         }
       }
     }
@@ -122,7 +137,7 @@ class _AttendanceHistoryScreenState extends ConsumerState<AttendanceHistoryScree
                       const SizedBox(height: 16),
                       _buildTodayLabel(),
                       const SizedBox(height: 4),
-                      _buildSubjectList(attendanceData),
+                      _buildSubjectList(attendanceData, recordsByDay),
                       const SizedBox(height: 24),
                     ],
                   ),
@@ -142,7 +157,10 @@ class _AttendanceHistoryScreenState extends ConsumerState<AttendanceHistoryScree
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(AppRadius.large),
-        border: Border.all(color: AppColors.outline.withValues(alpha: 0.6), width: 1),
+        border: Border.all(
+          color: AppColors.outline.withValues(alpha: 0.6),
+          width: 1,
+        ),
         boxShadow: const [
           BoxShadow(
             color: AppColors.controlShadow,
@@ -173,10 +191,7 @@ class _AttendanceHistoryScreenState extends ConsumerState<AttendanceHistoryScree
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          _NavButton(
-            icon: Icons.chevron_left_rounded,
-            onTap: _prevMonth,
-          ),
+          _NavButton(icon: Icons.chevron_left_rounded, onTap: _prevMonth),
           GestureDetector(
             onTap: () {},
             child: Text(
@@ -188,10 +203,7 @@ class _AttendanceHistoryScreenState extends ConsumerState<AttendanceHistoryScree
               ),
             ),
           ),
-          _NavButton(
-            icon: Icons.chevron_right_rounded,
-            onTap: _nextMonth,
-          ),
+          _NavButton(icon: Icons.chevron_right_rounded, onTap: _nextMonth),
         ],
       ),
     );
@@ -203,18 +215,20 @@ class _AttendanceHistoryScreenState extends ConsumerState<AttendanceHistoryScree
       padding: const EdgeInsets.symmetric(horizontal: 14),
       child: Row(
         children: days
-            .map((d) => Expanded(
-                  child: Center(
-                    child: Text(
-                      d,
-                      style: AppTextStyles.body.copyWith(
-                        fontSize: 10.1,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textSecondary,
-                      ),
+            .map(
+              (d) => Expanded(
+                child: Center(
+                  child: Text(
+                    d,
+                    style: AppTextStyles.body.copyWith(
+                      fontSize: 10.1,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textSecondary,
                     ),
                   ),
-                ))
+                ),
+              ),
+            )
             .toList(),
       ),
     );
@@ -222,8 +236,10 @@ class _AttendanceHistoryScreenState extends ConsumerState<AttendanceHistoryScree
 
   Widget _buildCalendarGrid(Map<DateTime, DayAttendanceStatus> attendanceData) {
     final firstDay = DateTime(_currentMonth.year, _currentMonth.month, 1);
-    final daysInMonth =
-        DateUtils.getDaysInMonth(_currentMonth.year, _currentMonth.month);
+    final daysInMonth = DateUtils.getDaysInMonth(
+      _currentMonth.year,
+      _currentMonth.month,
+    );
     final startWeekday = firstDay.weekday % 7;
     final totalCells = startWeekday + daysInMonth;
     final rows = (totalCells / 7).ceil();
@@ -243,17 +259,23 @@ class _AttendanceHistoryScreenState extends ConsumerState<AttendanceHistoryScree
                 if (dayNum < 1 || dayNum > daysInMonth) {
                   return const Expanded(child: SizedBox(height: 38));
                 }
-                final date =
-                    DateTime(_currentMonth.year, _currentMonth.month, dayNum);
-                final isToday = date.year == today.year &&
+                final date = DateTime(
+                  _currentMonth.year,
+                  _currentMonth.month,
+                  dayNum,
+                );
+                final isToday =
+                    date.year == today.year &&
                     date.month == today.month &&
                     date.day == today.day;
-                final isSelected = _selectedDay != null &&
+                final isSelected =
+                    _selectedDay != null &&
                     date.year == _selectedDay!.year &&
                     date.month == _selectedDay!.month &&
                     date.day == _selectedDay!.day;
                 final status = attendanceData[date];
-                final isWeekend = date.weekday == DateTime.saturday ||
+                final isWeekend =
+                    date.weekday == DateTime.saturday ||
                     date.weekday == DateTime.sunday;
 
                 return Expanded(
@@ -292,26 +314,26 @@ class _AttendanceHistoryScreenState extends ConsumerState<AttendanceHistoryScree
                                     ],
                                   )
                                 : isSelected
-                                    ? BoxDecoration(
-                                        color: AppColors.primary,
-                                        borderRadius:
-                                            BorderRadius.circular(13),
-                                        boxShadow: const [
-                                          BoxShadow(
-                                            color: Color(0x331D71B8),
-                                            blurRadius: 8,
-                                            offset: Offset(0, 2),
-                                          ),
-                                        ],
-                                      )
-                                    : null,
+                                ? BoxDecoration(
+                                    color: AppColors.primary,
+                                    borderRadius: BorderRadius.circular(13),
+                                    boxShadow: const [
+                                      BoxShadow(
+                                        color: Color(0x331D71B8),
+                                        blurRadius: 8,
+                                        offset: Offset(0, 2),
+                                      ),
+                                    ],
+                                  )
+                                : null,
                             alignment: Alignment.center,
                             child: Text(
                               '$dayNum',
                               style: AppTextStyles.body.copyWith(
                                 fontSize: 12,
-                                fontWeight:
-                                    isToday || isSelected ? FontWeight.bold : FontWeight.w500,
+                                fontWeight: isToday || isSelected
+                                    ? FontWeight.bold
+                                    : FontWeight.w500,
                                 color: isToday || isSelected
                                     ? AppColors.surface
                                     : AppColors.headingText,
@@ -343,25 +365,13 @@ class _AttendanceHistoryScreenState extends ConsumerState<AttendanceHistoryScree
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: const [
-          _LegendItem(
-            status: DayAttendanceStatus.present,
-            label: 'Present',
-          ),
+          _LegendItem(status: DayAttendanceStatus.present, label: 'Present'),
           SizedBox(width: 14),
-          _LegendItem(
-            status: DayAttendanceStatus.partial,
-            label: 'Partial',
-          ),
+          _LegendItem(status: DayAttendanceStatus.partial, label: 'Partial'),
           SizedBox(width: 14),
-          _LegendItem(
-            status: DayAttendanceStatus.absent,
-            label: 'Absent',
-          ),
+          _LegendItem(status: DayAttendanceStatus.absent, label: 'Absent'),
           SizedBox(width: 14),
-          _LegendItem(
-            status: DayAttendanceStatus.noClass,
-            label: 'No Class',
-          ),
+          _LegendItem(status: DayAttendanceStatus.noClass, label: 'No Class'),
         ],
       ),
     );
@@ -370,7 +380,8 @@ class _AttendanceHistoryScreenState extends ConsumerState<AttendanceHistoryScree
   Widget _buildTodayLabel() {
     final now = DateTime.now();
     final selected = _selectedDay ?? now;
-    final isToday = selected.year == now.year &&
+    final isToday =
+        selected.year == now.year &&
         selected.month == now.month &&
         selected.day == now.day;
     const months = [
@@ -388,7 +399,8 @@ class _AttendanceHistoryScreenState extends ConsumerState<AttendanceHistoryScree
       'November',
       'December',
     ];
-    final dateStr = '${months[selected.month]} ${selected.day},${selected.year}';
+    final dateStr =
+        '${months[selected.month]} ${selected.day},${selected.year}';
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 30),
       child: Column(
@@ -401,17 +413,17 @@ class _AttendanceHistoryScreenState extends ConsumerState<AttendanceHistoryScree
               fontWeight: FontWeight.bold,
             ),
           ),
-          Text(
-            dateStr,
-            style: AppTextStyles.small.copyWith(fontSize: 18),
-          ),
+          Text(dateStr, style: AppTextStyles.small.copyWith(fontSize: 18)),
         ],
       ),
     );
   }
 
-  Widget _buildSubjectList(Map<DateTime, DayAttendanceStatus> attendanceData) {
-    final slots = _getSlotsForDay(_selectedDay, attendanceData);
+  Widget _buildSubjectList(
+    Map<DateTime, DayAttendanceStatus> attendanceData,
+    Map<DateTime, List<Map<String, dynamic>>> recordsByDay,
+  ) {
+    final slots = _getSlotsForDay(_selectedDay, attendanceData, recordsByDay);
 
     if (slots.isEmpty) {
       return Padding(
@@ -446,11 +458,44 @@ class _AttendanceHistoryScreenState extends ConsumerState<AttendanceHistoryScree
   }
 
   List<(String, String, TimeOfDay, TimeOfDay, AttendanceStatus)>
-      _getSlotsForDay(DateTime? date, Map<DateTime, DayAttendanceStatus> attendanceData) {
+  _getSlotsForDay(
+    DateTime? date,
+    Map<DateTime, DayAttendanceStatus> attendanceData,
+    Map<DateTime, List<Map<String, dynamic>>> recordsByDay,
+  ) {
+    if (date != null) {
+      final dayKey = DateTime(date.year, date.month, date.day);
+      final dayRecords = recordsByDay[dayKey];
+      if (dayRecords != null && dayRecords.isNotEmpty) {
+        return dayRecords.map((r) {
+          final subject = r['subject'];
+          final teacher = r['teacher'];
+          final subjectName = subject is Map
+              ? (subject['subjectName']?.toString() ?? 'Subject')
+              : 'Subject';
+          final teacherName = teacher is Map
+              ? (teacher['teacherName']?.toString() ?? 'Teacher')
+              : 'Teacher';
+          final statusStr = r['status']?.toString().toLowerCase() ?? '';
+          final status = switch (statusStr) {
+            'present' => AttendanceStatus.present,
+            'late' => AttendanceStatus.late,
+            'absent' => AttendanceStatus.absent,
+            _ => AttendanceStatus.pending,
+          };
+          return (
+            subjectName,
+            teacherName,
+            const TimeOfDay(hour: 9, minute: 0),
+            const TimeOfDay(hour: 10, minute: 0),
+            status,
+          );
+        }).toList();
+      }
+    }
     if (date == null) return [];
 
-    if (date.weekday == DateTime.saturday ||
-        date.weekday == DateTime.sunday) {
+    if (date.weekday == DateTime.saturday || date.weekday == DateTime.sunday) {
       return [];
     }
 
@@ -458,15 +503,21 @@ class _AttendanceHistoryScreenState extends ConsumerState<AttendanceHistoryScree
     if (dayStatus == DayAttendanceStatus.noClass) return [];
 
     final allSlots = ref.watch(allTimetableProvider).value ?? [];
-    final daySlots = allSlots.where((s) => s.dayOfWeek == date.weekday).toList();
+    final daySlots = allSlots
+        .where((s) => s.dayOfWeek == date.weekday)
+        .toList();
     if (daySlots.isNotEmpty) {
-      return daySlots.map((s) => (
-        s.subjectName,
-        s.teacherName,
-        s.startTime,
-        s.endTime,
-        s.studentStatus,
-      )).toList();
+      return daySlots
+          .map(
+            (s) => (
+              s.subjectName,
+              s.teacherName,
+              s.startTime,
+              s.endTime,
+              s.studentStatus,
+            ),
+          )
+          .toList();
     }
     return [];
   }
@@ -504,10 +555,7 @@ class _AttendanceDot extends StatelessWidget {
     return Container(
       width: 5.5,
       height: 5.5,
-      decoration: BoxDecoration(
-        gradient: _gradient(),
-        shape: BoxShape.circle,
-      ),
+      decoration: BoxDecoration(gradient: _gradient(), shape: BoxShape.circle),
     );
   }
 

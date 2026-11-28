@@ -77,7 +77,7 @@ class AppDialog extends StatelessWidget {
                       onPressed: () {
                         if (onCancel != null) {
                           onCancel!();
-                      } else {
+                        } else {
                           Navigator.of(context).pop();
                         }
                       },

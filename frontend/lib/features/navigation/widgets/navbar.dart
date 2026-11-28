@@ -3,7 +3,6 @@ import 'package:fahhhh/core/theme_data/app_colors.dart';
 import 'package:flutter/material.dart';
 
 class Navbar extends StatelessWidget {
-
   final int selectedIndex;
   final Function(int) onItemTapped;
   final List<NavItem> items;
@@ -19,10 +18,7 @@ class Navbar extends StatelessWidget {
     return Center(
       child: Container(
         margin: const EdgeInsets.all(20),
-        padding: const EdgeInsets.symmetric(
-          horizontal: 10,
-          vertical: 10,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
         decoration: BoxDecoration(
           color: AppColors.navBar,
           borderRadius: BorderRadius.circular(52),
@@ -32,7 +28,9 @@ class Navbar extends StatelessWidget {
           children: List.generate(items.length, (index) {
             final bool isSelected = selectedIndex == index;
             return Padding(
-              padding: EdgeInsets.symmetric(horizontal: index == 0 || index == items.length - 1 ? 0 : 2),
+              padding: EdgeInsets.symmetric(
+                horizontal: index == 0 || index == items.length - 1 ? 0 : 2,
+              ),
               child: GestureDetector(
                 onTap: () => onItemTapped(index),
                 child: AnimatedContainer(
@@ -59,11 +57,7 @@ class Navbar extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(
-                        items[index].icon,
-                        color: Colors.white,
-                        size: 24,
-                      ),
+                      Icon(items[index].icon, color: Colors.white, size: 24),
                       if (isSelected) ...[
                         const SizedBox(width: 6),
                         Text(
@@ -85,5 +79,4 @@ class Navbar extends StatelessWidget {
       ),
     );
   }
-
 }

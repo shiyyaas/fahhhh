@@ -163,7 +163,9 @@ class _AppButtonState extends State<AppButton> {
             const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
         decoration: BoxDecoration(
           color: isPressed ? _pressedColor : _backgroundColor,
-          borderRadius: BorderRadius.circular(widget.borderRadius ?? AppRadius.medium),
+          borderRadius: BorderRadius.circular(
+            widget.borderRadius ?? AppRadius.medium,
+          ),
           border: Border.all(color: _borderColor),
           boxShadow:
               widget.boxShadow ??

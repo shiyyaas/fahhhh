@@ -53,10 +53,7 @@ class InboxMessageTile extends StatelessWidget {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: Colors.white,
-                  border: Border.all(
-                    color: AppColors.border,
-                    width: 0.8,
-                  ),
+                  border: Border.all(color: AppColors.border, width: 0.8),
                   image: DecorationImage(
                     image: AssetImage(_imageAsset),
                     fit: BoxFit.cover,
@@ -150,7 +147,7 @@ class InboxMessageTile extends StatelessWidget {
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            'Accept',
+                            message.acceptLabel ?? 'Accept',
                             style: GoogleFonts.inter(
                               fontSize: 15,
                               fontWeight: FontWeight.w600,
@@ -162,40 +159,42 @@ class InboxMessageTile extends StatelessWidget {
                     ),
                   ),
                 ],
-                const SizedBox(width: 22),
-                // Reject button: "✕" icon + "Reject"
-                GestureDetector(
-                  onTap: onReject,
-                  behavior: HitTestBehavior.opaque,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 4,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Text(
-                          '✕',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFFEB2E2E),
+                if (message.showRejectAction) ...[
+                  const SizedBox(width: 22),
+                  // Reject button: "✕" icon + "Reject"
+                  GestureDetector(
+                    onTap: onReject,
+                    behavior: HitTestBehavior.opaque,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 4,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text(
+                            '✕',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFFEB2E2E),
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          'Reject',
-                          style: GoogleFonts.inter(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            color: const Color(0xFFEB2E2E),
+                          const SizedBox(width: 4),
+                          Text(
+                            'Reject',
+                            style: GoogleFonts.inter(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              color: const Color(0xFFEB2E2E),
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
+                ],
               ],
             ),
           ],

@@ -40,9 +40,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     return Scaffold(
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: 32,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 32),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -50,17 +48,13 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
               Text(
                 'Welcome',
-                style: Theme.of(context).textTheme.headlineLarge?.copyWith(
-                      fontSize: 40,
-                      height: 1.1,
-                    ),
+                style: Theme.of(
+                  context,
+                ).textTheme.headlineLarge?.copyWith(fontSize: 40, height: 1.1),
               ),
 
               Padding(
-                padding: const EdgeInsets.only(
-                  left: 4,
-                  top: 4,
-                ),
+                padding: const EdgeInsets.only(left: 4, top: 4),
                 child: Text(
                   'Sign in to your account',
                   style: Theme.of(context).textTheme.titleMedium,
@@ -130,15 +124,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                             }
 
                             if (!email.contains('@')) {
-                              throw Exception(
-                                'Invalid email address format',
-                              );
+                              throw Exception('Invalid email address format');
                             }
 
                             if (password.isEmpty) {
-                              throw Exception(
-                                'Password cannot be empty',
-                              );
+                              throw Exception('Password cannot be empty');
                             }
 
                             if (password.length < 4) {
@@ -151,8 +141,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                 .read(authNotifierProvider.notifier)
                                 .login(email, password);
 
-                            final latestState =
-                                ref.read(authNotifierProvider);
+                            final latestState = ref.read(authNotifierProvider);
 
                             if (latestState is AuthenticationFailed) {
                               throw Exception(latestState.message);
@@ -169,10 +158,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
                                 content: Text(
-                                  e.toString().replaceAll(
-                                        'Exception: ',
-                                        '',
-                                      ),
+                                  e.toString().replaceAll('Exception: ', ''),
                                 ),
                                 backgroundColor: Colors.redAccent,
                               ),
@@ -190,12 +176,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                             strokeWidth: 2,
                           ),
                         )
-                      : const Text(
-                          'Login',
-                          style: TextStyle(
-                            fontSize: 20,
-                          ),
-                        ),
+                      : const Text('Login', style: TextStyle(fontSize: 20)),
                 ),
               ),
 

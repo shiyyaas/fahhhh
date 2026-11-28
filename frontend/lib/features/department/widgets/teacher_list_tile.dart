@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 
 import 'package:fahhhh/core/theme_data/app_colors.dart';
@@ -25,10 +24,7 @@ class TeacherListTile extends StatelessWidget {
     return DirectoryListTile(
       title: teacher.name,
       subtitle: teacher.subject,
-      leading: _TeacherAvatar(
-        name: teacher.name,
-        imageUrl: teacher.imageUrl,
-      ),
+      leading: _TeacherAvatar(name: teacher.name, imageUrl: teacher.imageUrl),
       onTap: onTap,
       onLongPress: onLongPress,
       isSelected: isSelected,
@@ -42,10 +38,7 @@ class _TeacherAvatar extends StatelessWidget {
   final String name;
   final String? imageUrl;
 
-  const _TeacherAvatar({
-    required this.name,
-    this.imageUrl,
-  });
+  const _TeacherAvatar({required this.name, this.imageUrl});
 
   static const List<Color> _colors = [
     Color(0xFFE3EAFE),
@@ -63,10 +56,9 @@ class _TeacherAvatar extends StatelessWidget {
     if (parts.isEmpty || parts.first.isEmpty) return '?';
 
     if (parts.length == 1) {
-      return parts.first.substring(
-        0,
-        parts.first.length >= 2 ? 2 : 1,
-      ).toUpperCase();
+      return parts.first
+          .substring(0, parts.first.length >= 2 ? 2 : 1)
+          .toUpperCase();
     }
 
     return '${parts.first[0]}${parts[1][0]}'.toUpperCase();
@@ -75,8 +67,7 @@ class _TeacherAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final url = ApiEndpoints.resolveUrl(imageUrl);
-    final backgroundColor =
-        _colors[name.hashCode.abs() % _colors.length];
+    final backgroundColor = _colors[name.hashCode.abs() % _colors.length];
 
     Widget fallback() {
       return Container(
@@ -100,10 +91,7 @@ class _TeacherAvatar extends StatelessWidget {
       height: 47,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        border: Border.all(
-          color: AppColors.border,
-          width: 0.8,
-        ),
+        border: Border.all(color: AppColors.border, width: 0.8),
       ),
       clipBehavior: Clip.antiAlias,
       child: url.isNotEmpty

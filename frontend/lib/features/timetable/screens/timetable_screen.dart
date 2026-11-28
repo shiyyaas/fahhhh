@@ -215,7 +215,9 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
 
     // Use actual start times to determine period rows. MongoDB ObjectIds
     // must never be interpreted as period numbers.
-    final classView = isStudent || isClassSpecific ||
+    final classView =
+        isStudent ||
+        isClassSpecific ||
         (isHOD && _selectedSegment == "Classes");
     final targetClass = _selectedSortClass ?? "S2 BCA";
     final visibleSlots = allSlots.where((slot) {
@@ -249,15 +251,19 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
     }).toList();
 
     int minutes(TimeOfDay t) => t.hour * 60 + t.minute;
-    final periodStarts = visibleSlots.map((e) => minutes(e.startTime)).toSet().toList()
-      ..sort();
+    final periodStarts =
+        visibleSlots.map((e) => minutes(e.startTime)).toSet().toList()..sort();
     final List<List<TimetableSlot?>> gridSlots = List.generate(
-      5, (_) => List<TimetableSlot?>.filled(5, null),
+      5,
+      (_) => List<TimetableSlot?>.filled(5, null),
     );
     for (final slot in visibleSlots) {
       final dayIndex = slot.dayOfWeek - 1;
       final periodIndex = periodStarts.indexOf(minutes(slot.startTime));
-      if (dayIndex >= 0 && dayIndex < 5 && periodIndex >= 0 && periodIndex < 5) {
+      if (dayIndex >= 0 &&
+          dayIndex < 5 &&
+          periodIndex >= 0 &&
+          periodIndex < 5) {
         gridSlots[periodIndex][dayIndex] = slot;
       }
     }
@@ -338,55 +344,55 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                         if (widget.teacherName != null && isOwnTeacher)
                           const Spacer(),
                         if (isOwnTeacher) ...[
-                        const SizedBox(width: 12),
-                        if (_isSwapMode) ...[
-                          GestureDetector(
-                            onTap: () {
-                              setState(() => _isSwapMode = false);
-                            },
-                            child: Container(
-                              height: 44,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(
-                                  AppRadius.pill,
+                          const SizedBox(width: 12),
+                          if (_isSwapMode) ...[
+                            GestureDetector(
+                              onTap: () {
+                                setState(() => _isSwapMode = false);
+                              },
+                              child: Container(
+                                height: 44,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
                                 ),
-                                border: Border.all(
-                                  color: AppColors.outline,
-                                  width: 1.2,
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadius.pill,
+                                  ),
+                                  border: Border.all(
+                                    color: AppColors.outline,
+                                    width: 1.2,
+                                  ),
                                 ),
-                              ),
-                              child: Center(
-                                child: Text(
-                                  "Cancel",
-                                  style: GoogleFonts.inter(
-                                    color: AppColors.headingText,
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 13,
+                                child: Center(
+                                  child: Text(
+                                    "Cancel",
+                                    style: GoogleFonts.inter(
+                                      color: AppColors.headingText,
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 13,
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
+                            const SizedBox(width: 8),
+                          ],
+                          _SwapButton(
+                            isSwapMode: _isSwapMode,
+                            onTap: () {
+                              if (_isSwapMode) {
+                                _submitSwapRequest();
+                              } else {
+                                setState(() => _isSwapMode = true);
+                              }
+                            },
                           ),
-                          const SizedBox(width: 8),
                         ],
-                        _SwapButton(
-                          isSwapMode: _isSwapMode,
-                          onTap: () {
-                            if (_isSwapMode) {
-                              _submitSwapRequest();
-                            } else {
-                              setState(() => _isSwapMode = true);
-                            }
-                          },
-                        ),
                       ],
-                    ],
+                    ),
                   ),
-                ),
               ],
 
               const SizedBox(height: 12),
@@ -467,7 +473,10 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: AppColors.secondary,
                     borderRadius: BorderRadius.circular(AppRadius.pill),
@@ -486,7 +495,11 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
             const SizedBox(height: 16),
             Row(
               children: [
-                const Icon(Icons.person_outline, size: 20, color: AppColors.textSecondary),
+                const Icon(
+                  Icons.person_outline,
+                  size: 20,
+                  color: AppColors.textSecondary,
+                ),
                 const SizedBox(width: 8),
                 Expanded(child: Text('Teacher: ${slot.teacherName}')),
               ],
@@ -494,16 +507,26 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
             const SizedBox(height: 10),
             Row(
               children: [
-                const Icon(Icons.access_time, size: 20, color: AppColors.textSecondary),
+                const Icon(
+                  Icons.access_time,
+                  size: 20,
+                  color: AppColors.textSecondary,
+                ),
                 const SizedBox(width: 8),
-                Text('Time: ${slot.startTime.format(sheetContext)} - ${slot.endTime.format(sheetContext)}'),
+                Text(
+                  'Time: ${slot.startTime.format(sheetContext)} - ${slot.endTime.format(sheetContext)}',
+                ),
               ],
             ),
             if (slot.roomNo.isNotEmpty) ...[
               const SizedBox(height: 10),
               Row(
                 children: [
-                  const Icon(Icons.room_outlined, size: 20, color: AppColors.textSecondary),
+                  const Icon(
+                    Icons.room_outlined,
+                    size: 20,
+                    color: AppColors.textSecondary,
+                  ),
                   const SizedBox(width: 8),
                   Text('Room: ${slot.roomNo}'),
                 ],
@@ -516,11 +539,7 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
     );
   }
 
-    
-  Future<void> _showTimetableEditor(
-    TimetableSlot? existing,
-    int day,
-  ) async {
+  Future<void> _showTimetableEditor(TimetableSlot? existing, int day) async {
     try {
       final results = await Future.wait([
         ref.read(departmentClassesProvider.future),
@@ -547,22 +566,36 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
         return;
       }
 
-      final matchingBatches = classes.where(
-        (e) => e.name == (existing?.classId ?? _selectedSortClass),
-      ).toList();
-      final batch = matchingBatches.isNotEmpty ? matchingBatches.first : classes.first;
+      final matchingBatches = classes
+          .where((e) => e.name == (existing?.classId ?? _selectedSortClass))
+          .toList();
+      final batch = matchingBatches.isNotEmpty
+          ? matchingBatches.first
+          : classes.first;
 
-      final matchingTeachers = teachers.where((e) => e.id == existing?.teacherId).toList();
-      final teacher = matchingTeachers.isNotEmpty ? matchingTeachers.first : teachers.first;
+      final matchingTeachers = teachers
+          .where((e) => e.id == existing?.teacherId)
+          .toList();
+      final teacher = matchingTeachers.isNotEmpty
+          ? matchingTeachers.first
+          : teachers.first;
 
-      final matchingSubjects = subjects.where((e) => e.id == existing?.subjectId).toList();
-      final subject = matchingSubjects.isNotEmpty ? matchingSubjects.first : subjects.first;
+      final matchingSubjects = subjects
+          .where((e) => e.id == existing?.subjectId)
+          .toList();
+      final subject = matchingSubjects.isNotEmpty
+          ? matchingSubjects.first
+          : subjects.first;
 
-      String batchId = batch.id ?? (classes.isNotEmpty ? classes.first.id! : "");
-      String teacherId = teacher.id ?? (teachers.isNotEmpty ? teachers.first.id! : "");
-      String subjectId = subject.id ?? (subjects.isNotEmpty ? subjects.first.id! : "");
+      String batchId =
+          batch.id ?? (classes.isNotEmpty ? classes.first.id! : "");
+      String teacherId =
+          teacher.id ?? (teachers.isNotEmpty ? teachers.first.id! : "");
+      String subjectId =
+          subject.id ?? (subjects.isNotEmpty ? subjects.first.id! : "");
       int selectedDay = existing?.dayOfWeek ?? day;
-      TimeOfDay start = existing?.startTime ?? const TimeOfDay(hour: 9, minute: 0);
+      TimeOfDay start =
+          existing?.startTime ?? const TimeOfDay(hour: 9, minute: 0);
       TimeOfDay end = existing?.endTime ?? const TimeOfDay(hour: 10, minute: 0);
       bool saving = false;
 
@@ -572,61 +605,82 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
         context: context,
         barrierDismissible: true,
         builder: (dialogContext) => StatefulBuilder(
-          builder: (context, setDialogState) => AppFormDialog(
+          builder: (dialogFormContext, setDialogState) => AppFormDialog(
             formKey: formKey,
             title: existing == null ? 'Add Entry' : 'Edit Entry',
             primaryText: saving ? 'Saving...' : 'Save',
-            onPrimary: saving ? () {} : () async {
-              if (end.hour * 60 + end.minute <= start.hour * 60 + start.minute) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Invalid end time.')),
-                );
-                return;
-              }
+            onPrimary: saving
+                ? () {}
+                : () async {
+                    if (end.hour * 60 + end.minute <=
+                        start.hour * 60 + start.minute) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Invalid end time.')),
+                      );
+                      return;
+                    }
 
-              final selBatch = classes.firstWhere((e) => e.id == batchId);
-              final selSub = subjects.firstWhere((e) => e.id == subjectId);
-              final selTeach = teachers.firstWhere((e) => e.id == teacherId);
+                    final selBatch = classes.firstWhere((e) => e.id == batchId);
+                    final selSub = subjects.firstWhere(
+                      (e) => e.id == subjectId,
+                    );
+                    final selTeach = teachers.firstWhere(
+                      (e) => e.id == teacherId,
+                    );
 
-              final slot = TimetableSlot(
-                id: existing?.id ?? '',
-                dayOfWeek: selectedDay,
-                startTime: start,
-                endTime: end,
-                subjectName: selSub.name,
-                teacherName: selTeach.name,
-                classId: selBatch.name,
-                batchId: batchId,
-                subjectId: subjectId,
-                teacherId: teacherId,
-              );
+                    final slot = TimetableSlot(
+                      id: existing?.id ?? '',
+                      dayOfWeek: selectedDay,
+                      startTime: start,
+                      endTime: end,
+                      subjectName: selSub.name,
+                      teacherName: selTeach.name,
+                      classId: selBatch.name,
+                      batchId: batchId,
+                      subjectId: subjectId,
+                      teacherId: teacherId,
+                    );
 
-              setDialogState(() => saving = true);
-              try {
-                final notifier = ref.read(timetableNotifierProvider.notifier);
-                if (existing == null) {
-                  await notifier.createSlot(slot);
-                } else {
-                  await notifier.saveSlot(slot);
-                }
-                if (dialogContext.mounted) Navigator.pop(dialogContext);
-                showAddedSnackBar(this.context, 'Timetable entry');
-              } catch (e) {
-                setDialogState(() => saving = false);
-                ScaffoldMessenger.of(this.context).showSnackBar(
-                  SnackBar(content: Text('Error: $e')),
-                );
-              }
-            },
+                    setDialogState(() => saving = true);
+                    try {
+                      final notifier = ref.read(
+                        timetableNotifierProvider.notifier,
+                      );
+                      if (existing == null) {
+                        await notifier.createSlot(slot);
+                      } else {
+                        await notifier.saveSlot(slot);
+                      }
+                      if (dialogContext.mounted) {
+                        Navigator.pop(dialogContext);
+                      }
+
+                      if (!mounted) return;
+
+                      showAddedSnackBar(context, 'Timetable entry');
+                    } catch (e) {
+                      if (!dialogContext.mounted) return;
+
+                      setDialogState(() => saving = false);
+
+                      if (!mounted) return;
+
+                      ScaffoldMessenger.of(
+                        context,
+                      ).showSnackBar(SnackBar(content: Text('Error: $e')));
+                    }
+                  },
             fields: [
               AppDropdownField(
                 label: 'Batch / Class',
                 value: classes.firstWhere((e) => e.id == batchId).name,
                 items: classes.map((e) => e.name).toList(),
-                onChanged: existing == null ? (v) {
-                   final b = classes.firstWhere((e) => e.name == v);
-                   setDialogState(() => batchId = b.id!);
-                } : null,
+                onChanged: existing == null
+                    ? (v) {
+                        final b = classes.firstWhere((e) => e.name == v);
+                        setDialogState(() => batchId = b.id!);
+                      }
+                    : null,
               ),
               AppDropdownField(
                 label: 'Subject',
@@ -649,7 +703,13 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
               AppDropdownField(
                 label: 'Day',
                 value: _getDayName(selectedDay),
-                items: const ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
+                items: const [
+                  'Monday',
+                  'Tuesday',
+                  'Wednesday',
+                  'Thursday',
+                  'Friday',
+                ],
                 onChanged: (v) {
                   setDialogState(() => selectedDay = _getDayIndex(v!));
                 },
@@ -661,12 +721,22 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Start Time', style: AppTextStyles.sfPRO.copyWith(fontSize: 14, color: AppColors.labelText, fontWeight: FontWeight.w500)),
+                        Text(
+                          'Start Time',
+                          style: AppTextStyles.sfPRO.copyWith(
+                            fontSize: 14,
+                            color: AppColors.labelText,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
                         const SizedBox(height: 8),
                         AppButton.secondary(
                           text: start.format(context),
                           onPressed: () async {
-                            final p = await showTimePicker(context: context, initialTime: start);
+                            final p = await showTimePicker(
+                              context: context,
+                              initialTime: start,
+                            );
                             if (p != null) setDialogState(() => start = p);
                           },
                           borderRadius: 28,
@@ -681,12 +751,22 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('End Time', style: AppTextStyles.sfPRO.copyWith(fontSize: 14, color: AppColors.labelText, fontWeight: FontWeight.w500)),
+                        Text(
+                          'End Time',
+                          style: AppTextStyles.sfPRO.copyWith(
+                            fontSize: 14,
+                            color: AppColors.labelText,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
                         const SizedBox(height: 8),
                         AppButton.secondary(
                           text: end.format(context),
                           onPressed: () async {
-                            final p = await showTimePicker(context: context, initialTime: end);
+                            final p = await showTimePicker(
+                              context: context,
+                              initialTime: end,
+                            );
                             if (p != null) setDialogState(() => end = p);
                           },
                           borderRadius: 28,
@@ -703,23 +783,48 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                 SizedBox(
                   width: double.infinity,
                   child: TextButton.icon(
-                    onPressed: saving ? null : () async {
-                      setDialogState(() => saving = true);
-                      try {
-                        await ref.read(timetableNotifierProvider.notifier).deleteSlot(existing.id);
-                        if (dialogContext.mounted) Navigator.pop(dialogContext);
-                        ScaffoldMessenger.of(this.context).showSnackBar(
-                          const SnackBar(content: Text('Entry deleted')),
-                        );
-                      } catch (e) {
-                        setDialogState(() => saving = false);
-                        ScaffoldMessenger.of(this.context).showSnackBar(
-                          SnackBar(content: Text('Delete failed: $e')),
-                        );
-                      }
-                    },
-                    icon: const Icon(Icons.delete_outline, color: AppColors.danger, size: 18),
-                    label: Text('Delete Entry', style: GoogleFonts.inter(color: AppColors.danger, fontWeight: FontWeight.w600, fontSize: 13)),
+                    onPressed: saving
+                        ? null
+                        : () async {
+                            setDialogState(() => saving = true);
+                            try {
+                              await ref
+                                  .read(timetableNotifierProvider.notifier)
+                                  .deleteSlot(existing.id);
+                              if (dialogContext.mounted) {
+                                Navigator.pop(dialogContext);
+                              }
+
+                              if (!mounted) return;
+
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('Entry deleted')),
+                              );
+                            } catch (e) {
+                              if (!dialogContext.mounted) return;
+
+                              setDialogState(() => saving = false);
+
+                              if (!mounted) return;
+
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('Delete failed: $e')),
+                              );
+                            }
+                          },
+                    icon: const Icon(
+                      Icons.delete_outline,
+                      color: AppColors.danger,
+                      size: 18,
+                    ),
+                    label: Text(
+                      'Delete Entry',
+                      style: GoogleFonts.inter(
+                        color: AppColors.danger,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -729,31 +834,43 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to load data: $e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Failed to load data: $e')));
     }
   }
 
   String _getDayName(int day) {
     switch (day) {
-      case 1: return 'Monday';
-      case 2: return 'Tuesday';
-      case 3: return 'Wednesday';
-      case 4: return 'Thursday';
-      case 5: return 'Friday';
-      default: return 'Monday';
+      case 1:
+        return 'Monday';
+      case 2:
+        return 'Tuesday';
+      case 3:
+        return 'Wednesday';
+      case 4:
+        return 'Thursday';
+      case 5:
+        return 'Friday';
+      default:
+        return 'Monday';
     }
   }
 
   int _getDayIndex(String name) {
     switch (name) {
-      case 'Monday': return 1;
-      case 'Tuesday': return 2;
-      case 'Wednesday': return 3;
-      case 'Thursday': return 4;
-      case 'Friday': return 5;
-      default: return 1;
+      case 'Monday':
+        return 1;
+      case 'Tuesday':
+        return 2;
+      case 'Wednesday':
+        return 3;
+      case 'Thursday':
+        return 4;
+      case 'Friday':
+        return 5;
+      default:
+        return 1;
     }
   }
 
@@ -1755,7 +1872,8 @@ class _SelectTeacherDialog extends ConsumerStatefulWidget {
   });
 
   @override
-  ConsumerState<_SelectTeacherDialog> createState() => _SelectTeacherDialogState();
+  ConsumerState<_SelectTeacherDialog> createState() =>
+      _SelectTeacherDialogState();
 }
 
 class _SelectTeacherDialogState extends ConsumerState<_SelectTeacherDialog> {
@@ -1778,7 +1896,14 @@ class _SelectTeacherDialogState extends ConsumerState<_SelectTeacherDialog> {
     // Fallback list if provider is empty (though it shouldn't be if we got here)
     final teacherNames = teachers.isNotEmpty
         ? teachers.map((t) => t.name).toList()
-        : ["Anju miss", "Anju krishna", "Anu Varghese", "Rijina NM", "Sheetal", "Lakshmi"];
+        : [
+            "Anju miss",
+            "Anju krishna",
+            "Anu Varghese",
+            "Rijina NM",
+            "Sheetal",
+            "Lakshmi",
+          ];
 
     if (_selectedTeacher.isEmpty && teacherNames.isNotEmpty) {
       _selectedTeacher = teacherNames.first;

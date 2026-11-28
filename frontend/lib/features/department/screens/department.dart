@@ -50,32 +50,32 @@ class _DepartmentState extends ConsumerState<Department> {
       body: AppScreenScaffold(
         child: Column(
           children: [
-              const SizedBox(height: 12),
-              DepartmentHeader(
-                countLabel: countLabel,
-                selectedSegmentIndex: _selectedTab,
-                onOptionSelected: (option) {
-                  final route = HeaderMenuConfig.routeFor(
-                    option,
-                    pageType: HeaderPageType.department,
-                  );
-                  if (route != null && context.mounted) {
-                    context.push(route);
-                  }
-                },
-              ),
-              const SizedBox(height: 20),
-              SegmentedToggle(
-                labels: const ['Classes', 'Teachers'],
-                selectedIndex: _selectedTab,
-                onChanged: (index) => setState(() => _selectedTab = index),
-              ),
-              const SizedBox(height: 16),
-              Expanded(
-                child: _selectedTab == 0
-                    ? _ClassesView(classes: classes)
-                    : _TeachersView(teachers: teachers),
-              ),
+            const SizedBox(height: 12),
+            DepartmentHeader(
+              countLabel: countLabel,
+              selectedSegmentIndex: _selectedTab,
+              onOptionSelected: (option) {
+                final route = HeaderMenuConfig.routeFor(
+                  option,
+                  pageType: HeaderPageType.department,
+                );
+                if (route != null && context.mounted) {
+                  context.push(route);
+                }
+              },
+            ),
+            const SizedBox(height: 20),
+            SegmentedToggle(
+              labels: const ['Classes', 'Teachers'],
+              selectedIndex: _selectedTab,
+              onChanged: (index) => setState(() => _selectedTab = index),
+            ),
+            const SizedBox(height: 16),
+            Expanded(
+              child: _selectedTab == 0
+                  ? _ClassesView(classes: classes)
+                  : _TeachersView(teachers: teachers),
+            ),
           ],
         ),
       ),
@@ -106,17 +106,23 @@ class _ClassesViewState extends State<_ClassesView> {
   Widget build(BuildContext context) {
     final query = _query.trim().toLowerCase();
     final classes = List<DepartmentClass>.from(widget.classes)
-        .where((c) =>
-            query.isEmpty ||
-            c.name.toLowerCase().contains(query) ||
-            c.classTeacher.toLowerCase().contains(query))
+        .where(
+          (c) =>
+              query.isEmpty ||
+              c.name.toLowerCase().contains(query) ||
+              c.classTeacher.toLowerCase().contains(query),
+        )
         .toList();
 
     switch (_sortOption) {
       case 'Highest':
-        classes.sort((a, b) => b.attendancePercent.compareTo(a.attendancePercent));
+        classes.sort(
+          (a, b) => b.attendancePercent.compareTo(a.attendancePercent),
+        );
       case 'Lowest':
-        classes.sort((a, b) => a.attendancePercent.compareTo(b.attendancePercent));
+        classes.sort(
+          (a, b) => a.attendancePercent.compareTo(b.attendancePercent),
+        );
       default: // 'Roll No' / natural name
         classes.sort((a, b) => a.name.compareTo(b.name));
     }
@@ -160,7 +166,9 @@ class _ClassesViewState extends State<_ClassesView> {
               data: data,
               onTap: () {
                 if (!context.mounted) return;
-                context.push('/department-class/${Uri.encodeComponent(data.name)}');
+                context.push(
+                  '/department-class/${Uri.encodeComponent(data.name)}',
+                );
               },
             ),
         ],
@@ -191,12 +199,15 @@ class _TeachersViewState extends State<_TeachersView> {
   @override
   Widget build(BuildContext context) {
     final query = _query.trim().toLowerCase();
-    final List<DepartmentTeacher> teachers = List<DepartmentTeacher>.from(widget.teachers)
-        .where((t) =>
-            query.isEmpty ||
-            t.name.toLowerCase().contains(query) ||
-            t.subject.toLowerCase().contains(query))
-        .toList();
+    final List<DepartmentTeacher> teachers =
+        List<DepartmentTeacher>.from(widget.teachers)
+            .where(
+              (t) =>
+                  query.isEmpty ||
+                  t.name.toLowerCase().contains(query) ||
+                  t.subject.toLowerCase().contains(query),
+            )
+            .toList();
 
     switch (_sortOption) {
       case 'Highest':
@@ -241,20 +252,14 @@ class _TeachersViewState extends State<_TeachersView> {
               onTap: () {
                 final selectedTeacher = teachers[index];
 
-                if (selectedTeacher.id == null ||
-                    selectedTeacher.id!.isEmpty) {
+                if (selectedTeacher.id == null || selectedTeacher.id!.isEmpty) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Teacher ID not found'),
-                    ),
+                    const SnackBar(content: Text('Teacher ID not found')),
                   );
                   return;
                 }
 
-                context.push(
-                  '/teacher-profile',
-                  extra: selectedTeacher,
-                );
+                context.push('/teacher-profile', extra: selectedTeacher);
               },
             ),
           ),

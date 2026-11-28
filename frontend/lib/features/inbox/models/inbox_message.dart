@@ -21,21 +21,21 @@ enum InboxMessageType {
   /// Response to student that issue was rejected (Figma: Property 1=Rejected student)
   studentIssueRejected,
 
-  /// Leave request sent to HOD
+  /// Leave request sent to Class Teacher / HOD
   leaveRequest,
+
+  /// Leave request recommended by Class Teacher
+  leaveRecommended,
 
   /// Leave request approved notification
   leaveApproved,
+
+  /// Leave request rejected notification
+  leaveRejected,
 }
 
 /// Status of an inbox item (active, accepted, rejected, underReview).
-enum InboxMessageStatus {
-  none,
-  pending,
-  accepted,
-  rejected,
-  underReview,
-}
+enum InboxMessageStatus { none, pending, accepted, rejected, underReview }
 
 /// Represents an inbox notification card.
 class InboxMessage {
@@ -46,6 +46,8 @@ class InboxMessage {
   final String body;
   final bool hasActions;
   final InboxMessageStatus status;
+  final String? acceptLabel;
+  final bool showRejectAction;
 
   const InboxMessage({
     required this.id,
@@ -55,12 +57,13 @@ class InboxMessage {
     required this.body,
     this.hasActions = false,
     this.status = InboxMessageStatus.none,
+    this.acceptLabel,
+    this.showRejectAction = true,
   });
 
   bool get isStudentReport => type == InboxMessageType.studentIssueReport;
 
-  bool get isStudentAvatar =>
-      type == InboxMessageType.studentIssueReport;
+  bool get isStudentAvatar => type == InboxMessageType.studentIssueReport;
 
   InboxMessage copyWith({
     String? id,
@@ -70,6 +73,8 @@ class InboxMessage {
     String? body,
     bool? hasActions,
     InboxMessageStatus? status,
+    String? acceptLabel,
+    bool? showRejectAction,
   }) {
     return InboxMessage(
       id: id ?? this.id,
@@ -79,11 +84,8 @@ class InboxMessage {
       body: body ?? this.body,
       hasActions: hasActions ?? this.hasActions,
       status: status ?? this.status,
+      acceptLabel: acceptLabel ?? this.acceptLabel,
+      showRejectAction: showRejectAction ?? this.showRejectAction,
     );
   }
 }
-
-// Fallback mock inbox messages commented out - live backend notifications are used instead.
-// const List<InboxMessage> mockAdminInboxMessages = [ ... ];
-// const List<InboxMessage> mockTeacherInboxMessages = [ ... ];
-// const List<InboxMessage> mockStudentInboxMessages = [ ... ];

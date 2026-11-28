@@ -136,9 +136,9 @@ async function seed() {
 
     // 3. Batches: preserve the original batch names.
     const batchSeeds = [
-      { batchName: "S2 BCA", admissionYear: 2024, currentSemester: 2, startYear: 2024, endYear: 2027 },
-      { batchName: "S4 BCA", admissionYear: 2023, currentSemester: 4, startYear: 2023, endYear: 2026 },
-      { batchName: "S6 BCA", admissionYear: 2022, currentSemester: 6, startYear: 2022, endYear: 2025 },
+      { batchName: "S2 BCA", admissionYear: 2024, currentSemester: 2, startYear: 2024, endYear: 2027, classTeacher: teachers[2]?._id || null },
+      { batchName: "S4 BCA", admissionYear: 2023, currentSemester: 4, startYear: 2023, endYear: 2026, classTeacher: teachers[0]?._id || null },
+      { batchName: "S6 BCA", admissionYear: 2022, currentSemester: 6, startYear: 2022, endYear: 2025, classTeacher: teachers[1]?._id || null },
     ];
 
     const batches = [];

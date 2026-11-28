@@ -17,9 +17,7 @@ class AttendancePercentageBadge extends StatelessWidget {
       width: 85,
       height: 28,
       decoration: BoxDecoration(
-        color: isGood
-            ? AppColors.goodAttendance
-            : const Color(0x80D26688),
+        color: isGood ? AppColors.goodAttendance : const Color(0x80D26688),
         borderRadius: BorderRadius.circular(13),
         border: Border.all(
           color: Colors.black.withValues(alpha: 0.6),
@@ -32,7 +30,9 @@ class AttendancePercentageBadge extends StatelessWidget {
           style: AppTextStyles.sfPRO.copyWith(
             fontSize: 15,
             fontWeight: FontWeight.bold,
-            color: isGood ? AppColors.goodAttendanceBg : AppColors.badAttendanceBg,
+            color: isGood
+                ? AppColors.goodAttendanceBg
+                : AppColors.badAttendanceBg,
           ),
         ),
       ),

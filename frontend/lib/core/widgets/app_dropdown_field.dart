@@ -55,23 +55,14 @@ class AppDropdownField extends StatelessWidget {
               horizontal: 16,
             ),
             hintText: hintText ?? 'Select $label',
-            hintStyle: TextStyle(
-              color: AppColors.hintText,
-              fontSize: 14,
-            ),
+            hintStyle: TextStyle(color: AppColors.hintText, fontSize: 14),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(AppRadius.pill),
-              borderSide: BorderSide(
-                color: AppColors.enabledBorder,
-                width: 2,
-              ),
+              borderSide: BorderSide(color: AppColors.enabledBorder, width: 2),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(AppRadius.pill),
-              borderSide: const BorderSide(
-                color: Colors.black,
-                width: 1,
-              ),
+              borderSide: const BorderSide(color: Colors.black, width: 1),
             ),
           ),
           items: items

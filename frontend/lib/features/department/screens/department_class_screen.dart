@@ -41,8 +41,6 @@ class DepartmentClassScreen extends ConsumerStatefulWidget {
 class _DepartmentClassScreenState extends ConsumerState<DepartmentClassScreen> {
   int _selectedTab = 0;
 
-
-
   List<DepartmentStudent> get _students {
     final studentsAsync = ref.watch(departmentStudentsProvider(widget.classId));
     return studentsAsync.value ?? [];
@@ -58,46 +56,40 @@ class _DepartmentClassScreenState extends ConsumerState<DepartmentClassScreen> {
     return Scaffold(
       body: AppScreenScaffold(
         child: Column(
-            children: [
-              const SizedBox(height: 8),
-              AppBackHeader(
-                title: widget.classId,
-                subtitle: 'Department of Computer Science',
-                onBack: () => context.pop(),
-                trailing: MoreButton(
-                  pageType: HeaderPageType.myClass,
-                  selectedSegmentIndex: _selectedTab,
-                  onOptionSelected: (option) {
-                    final route = HeaderMenuConfig.routeFor(
-                      option,
-                      pageType: HeaderPageType.myClass,
-                    );
-                    if (route != null && context.mounted) {
-                      context.push(route);
-                    }
-                  },
-                ),
-                padding: const EdgeInsets.symmetric(horizontal: 26),
+          children: [
+            const SizedBox(height: 8),
+            AppBackHeader(
+              title: widget.classId,
+              subtitle: 'Department of Computer Science',
+              onBack: () => context.pop(),
+              trailing: MoreButton(
+                pageType: HeaderPageType.myClass,
+                selectedSegmentIndex: _selectedTab,
+                onOptionSelected: (option) {
+                  final route = HeaderMenuConfig.routeFor(
+                    option,
+                    pageType: HeaderPageType.myClass,
+                  );
+                  if (route != null && context.mounted) {
+                    context.push(route);
+                  }
+                },
               ),
-              const SizedBox(height: 14),
-              SegmentedToggle(
-                labels: const ['Students', 'Subjects'],
-                selectedIndex: _selectedTab,
-                onChanged: (index) => setState(() => _selectedTab = index),
-              ),
-              const SizedBox(height: 14),
-              Expanded(
-                child: _selectedTab == 0
-                    ? _StudentsView(
-                        students: _students,
-                        classId: widget.classId,
-                      )
-                    : _SubjectsView(
-                        subjects: _subjects,
-                        classId: widget.classId,
-                      ),
-              ),
-            ],
+              padding: const EdgeInsets.symmetric(horizontal: 26),
+            ),
+            const SizedBox(height: 14),
+            SegmentedToggle(
+              labels: const ['Students', 'Subjects'],
+              selectedIndex: _selectedTab,
+              onChanged: (index) => setState(() => _selectedTab = index),
+            ),
+            const SizedBox(height: 14),
+            Expanded(
+              child: _selectedTab == 0
+                  ? _StudentsView(students: _students, classId: widget.classId)
+                  : _SubjectsView(subjects: _subjects, classId: widget.classId),
+            ),
+          ],
         ),
       ),
     );
@@ -128,10 +120,12 @@ class _StudentsViewState extends State<_StudentsView> {
   Widget build(BuildContext context) {
     final query = _query.trim().toLowerCase();
     final students = widget.students
-        .where((s) =>
-            query.isEmpty ||
-            s.name.toLowerCase().contains(query) ||
-            s.rollNumber.toLowerCase().contains(query))
+        .where(
+          (s) =>
+              query.isEmpty ||
+              s.name.toLowerCase().contains(query) ||
+              s.rollNumber.toLowerCase().contains(query),
+        )
         .toList();
 
     switch (_sortOption) {
@@ -227,17 +221,23 @@ class _SubjectsViewState extends State<_SubjectsView> {
   Widget build(BuildContext context) {
     final query = _query.trim().toLowerCase();
     final subjects = widget.subjects
-        .where((s) =>
-            query.isEmpty ||
-            s.name.toLowerCase().contains(query) ||
-            s.teacher.toLowerCase().contains(query))
+        .where(
+          (s) =>
+              query.isEmpty ||
+              s.name.toLowerCase().contains(query) ||
+              s.teacher.toLowerCase().contains(query),
+        )
         .toList();
 
     switch (_sortOption) {
       case 'Highest':
-        subjects.sort((a, b) => b.attendancePercent.compareTo(a.attendancePercent));
+        subjects.sort(
+          (a, b) => b.attendancePercent.compareTo(a.attendancePercent),
+        );
       case 'Lowest':
-        subjects.sort((a, b) => a.attendancePercent.compareTo(b.attendancePercent));
+        subjects.sort(
+          (a, b) => a.attendancePercent.compareTo(b.attendancePercent),
+        );
       default: // 'Roll No'
         subjects.sort((a, b) => a.rollNumber.compareTo(b.rollNumber));
     }

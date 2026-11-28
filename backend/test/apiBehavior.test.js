@@ -222,12 +222,30 @@ const mocks = {
         return query(studentsForReports.filter((record) => record.batchId === filter.batchId));
       }
       return query(studentsForReports);
+    },
+    findOne(filter) {
+      if (filter && filter.email) {
+        const match = [student, otherStudent].find((record) =>
+          filter.email instanceof RegExp ? filter.email.test(record.email) : record.email === filter.email
+        );
+        return query(match ? clone(match) : null);
+      }
+      return query(null);
     }
   },
   "../models/Teacher": {
     async countDocuments() { return 1; },
     find(filter) {
       return query(filter.email.test(teacher.email) ? [{ ...teacher }] : []);
+    },
+    findOne(filter) {
+      if (filter && filter.email) {
+        const isMatch = filter.email instanceof RegExp
+          ? filter.email.test(teacher.email)
+          : teacher.email === filter.email;
+        return query(isMatch ? { ...teacher } : null);
+      }
+      return query(null);
     }
   },
   "../models/User": {
@@ -275,6 +293,9 @@ const mocks = {
         ? [batch].filter((item) => filter._id.$in.includes(item._id))
         : [batch];
       return query(result);
+    },
+    findOne() {
+      return query(null);
     }
   },
   "../models/Department": {
@@ -357,6 +378,9 @@ test("login accepts correct credentials and rejects invalid or missing credentia
   assert.equal(success.statusCode, 200);
   assert.equal(jwt.verify(success.body.token, process.env.JWT_SECRET).role, "STUDENT");
   assert.equal("password" in success.body.user, false);
+  assert.equal(success.body.user.id, ids.user);
+  assert.equal(success.body.user.studentId, ids.student);
+  assert.equal(success.body.user.profileId, ids.student);
 
   const invalid = response();
   await authController.login(req({}, { email: "student@example.test", password: "wrong" }), invalid);

@@ -18,7 +18,8 @@ class StudentSettingsScreen extends ConsumerStatefulWidget {
   const StudentSettingsScreen({super.key});
 
   @override
-  ConsumerState<StudentSettingsScreen> createState() => _StudentSettingsScreenState();
+  ConsumerState<StudentSettingsScreen> createState() =>
+      _StudentSettingsScreenState();
 }
 
 class _StudentSettingsScreenState extends ConsumerState<StudentSettingsScreen> {
