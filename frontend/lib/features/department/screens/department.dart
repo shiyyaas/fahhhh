@@ -126,7 +126,7 @@ class _ClassesViewState extends State<_ClassesView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const AttendanceChart(),
+          const AttendanceChart(isComparison: true),
           const SizedBox(height: 12),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 34),

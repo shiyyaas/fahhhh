@@ -5,14 +5,25 @@ import 'package:google_fonts/google_fonts.dart';
 // Design system
 import 'package:fahhhh/core/theme_data/app_colors.dart';
 
-/// Attendance chart matching Figma node 2180:18428.
-///
-/// Features:
-/// - Exact Figma layout: 350x212 card, top header with "Average Attendance : XX%",
-///   horizontal box divider line, and 1w / 1m / All filter pill.
-/// - Smooth cubic spline curve passing through 7 days (Sun..Sat) with vertical & horizontal grid lines.
-/// - Fluid entrance animation and smooth morphing animation when switching filters.
-/// - Interactive touch scrubbing / tap tooltip showing day and percentage.
+/// Series data structure for multi-line comparison charts.
+class AttendanceSeries {
+  final String name;
+  final Color color;
+  final Map<int, List<double>> data; // filterIndex -> 7 values (Sun..Sat)
+  final int? average;
+  final bool defaultVisible;
+
+  const AttendanceSeries({
+    required this.name,
+    required this.color,
+    required this.data,
+    this.average,
+    this.defaultVisible = true,
+  });
+}
+
+/// Attendance chart matching Figma node 2180:18428, supporting both
+/// single-line area charts and multi-line comparison charts with interactive legend.
 class AttendanceChart extends StatefulWidget {
   final int initialFilterIndex;
   final ValueChanged<int>? onFilterChanged;
@@ -21,29 +32,68 @@ class AttendanceChart extends StatefulWidget {
   final double height;
   final EdgeInsetsGeometry? margin;
 
+  // Comparison mode parameters
+  final bool isComparison;
+  final List<AttendanceSeries>? seriesList;
+
   const AttendanceChart({
     super.key,
-    this.initialFilterIndex = 1, // Default to 1m (Figma design)
+    this.initialFilterIndex = 1, // Default to 1m
     this.onFilterChanged,
     this.customData,
     this.customAverages,
     this.height = 212,
     this.margin,
+    this.isComparison = false,
+    this.seriesList,
   });
 
-  // Default data sets calibrated to the 10..40 scale shown on the Figma Y-axis
-  // 1m values produce the exact twin-peak curve seen in the Figma screenshot
+  // Default single-line data sets
   static const Map<int, List<double>> defaultData = {
     0: [24.0, 32.0, 28.0, 36.0, 38.0, 30.0, 34.0], // 1w
-    1: [18.0, 34.0, 21.0, 15.0, 34.0, 22.0, 25.5], // 1m (Figma default)
+    1: [18.0, 34.0, 21.0, 15.0, 34.0, 22.0, 25.5], // 1m
     2: [22.0, 29.0, 31.0, 26.0, 33.0, 28.0, 31.5], // All
   };
 
   static const Map<int, int> defaultAverages = {
-    0: 84, // 1w
-    1: 80, // 1m (Figma design)
-    2: 78, // All
+    0: 84,
+    1: 80,
+    2: 78,
   };
+
+  // Default comparison series if none provided
+  static List<AttendanceSeries> get defaultComparisonSeries => [
+        AttendanceSeries(
+          name: 'CS-A',
+          color: AppColors.primary, // #136BB3
+          data: {
+            0: [24.0, 32.0, 28.0, 36.0, 38.0, 30.0, 34.0],
+            1: [18.0, 34.0, 21.0, 15.0, 34.0, 22.0, 25.5],
+            2: [22.0, 29.0, 31.0, 26.0, 33.0, 28.0, 31.5],
+          },
+          average: 80,
+        ),
+        AttendanceSeries(
+          name: 'CS-B',
+          color: AppColors.success, // #48AE8C
+          data: {
+            0: [30.0, 26.0, 35.0, 32.0, 30.0, 38.0, 35.0],
+            1: [29.0, 27.0, 45.0, 34.0, 30.0, 41.0, 35.0],
+            2: [28.0, 31.0, 38.0, 30.0, 33.0, 39.0, 33.0],
+          },
+          average: 84,
+        ),
+        AttendanceSeries(
+          name: 'CS-C',
+          color: AppColors.warning, // #D0B238
+          data: {
+            0: [20.0, 25.0, 22.0, 30.0, 28.0, 25.0, 27.0],
+            1: [22.0, 21.0, 28.0, 25.0, 26.0, 29.0, 26.5],
+            2: [21.0, 24.0, 26.0, 27.0, 25.0, 28.0, 26.0],
+          },
+          average: 76,
+        ),
+      ];
 
   @override
   State<AttendanceChart> createState() => _AttendanceChartState();
@@ -58,12 +108,20 @@ class _AttendanceChartState extends State<AttendanceChart>
   late AnimationController _morphController;
   late Animation<double> _morphAnimation;
 
+  // Single line animation state
   late List<double> _previousValues;
   late List<double> _currentValues;
   late List<double> _targetValues;
 
   late int _previousAverage;
   late int _targetAverage;
+
+  // Comparison series state
+  late List<AttendanceSeries> _series;
+  late List<List<double>> _previousSeriesValues;
+  late List<List<double>> _currentSeriesValues;
+  late List<List<double>> _targetSeriesValues;
+  final Set<int> _hiddenSeriesIndices = {};
 
   int? _activeTouchIndex;
 
@@ -72,14 +130,25 @@ class _AttendanceChartState extends State<AttendanceChart>
     super.initState();
     _selectedFilter = widget.initialFilterIndex;
 
-    final initialList = _getDataForFilter(_selectedFilter);
-    _previousValues = List<double>.from(initialList);
-    _currentValues = List<double>.from(initialList);
-    _targetValues = List<double>.from(initialList);
+    if (widget.isComparison) {
+      _series = widget.seriesList ?? AttendanceChart.defaultComparisonSeries;
+      _previousSeriesValues = _series.map((s) => List<double>.from(_getDataForSeries(s, _selectedFilter))).toList();
+      _currentSeriesValues = _series.map((s) => List<double>.from(_getDataForSeries(s, _selectedFilter))).toList();
+      _targetSeriesValues = _series.map((s) => List<double>.from(_getDataForSeries(s, _selectedFilter))).toList();
 
-    final avg = _getAverageForFilter(_selectedFilter);
-    _previousAverage = avg;
-    _targetAverage = avg;
+      final avg = _getComparisonAverage(_selectedFilter);
+      _previousAverage = avg;
+      _targetAverage = avg;
+    } else {
+      final initialList = _getDataForFilter(_selectedFilter);
+      _previousValues = List<double>.from(initialList);
+      _currentValues = List<double>.from(initialList);
+      _targetValues = List<double>.from(initialList);
+
+      final avg = _getAverageForFilter(_selectedFilter);
+      _previousAverage = avg;
+      _targetAverage = avg;
+    }
 
     _revealController = AnimationController(
       vsync: this,
@@ -100,13 +169,26 @@ class _AttendanceChartState extends State<AttendanceChart>
     )..addListener(() {
         setState(() {
           final t = _morphAnimation.value;
-          for (int i = 0; i < _currentValues.length; i++) {
-            _currentValues[i] = ui.lerpDouble(
-                  _previousValues[i],
-                  _targetValues[i],
-                  t,
-                ) ??
-                _targetValues[i];
+          if (widget.isComparison) {
+            for (int sIdx = 0; sIdx < _series.length; sIdx++) {
+              for (int i = 0; i < _currentSeriesValues[sIdx].length; i++) {
+                _currentSeriesValues[sIdx][i] = ui.lerpDouble(
+                      _previousSeriesValues[sIdx][i],
+                      _targetSeriesValues[sIdx][i],
+                      t,
+                    ) ??
+                    _targetSeriesValues[sIdx][i];
+              }
+            }
+          } else {
+            for (int i = 0; i < _currentValues.length; i++) {
+              _currentValues[i] = ui.lerpDouble(
+                    _previousValues[i],
+                    _targetValues[i],
+                    t,
+                  ) ??
+                  _targetValues[i];
+            }
           }
         });
       });
@@ -130,6 +212,13 @@ class _AttendanceChartState extends State<AttendanceChart>
         AttendanceChart.defaultData[1]!;
   }
 
+  List<double> _getDataForSeries(AttendanceSeries series, int filterIndex) {
+    if (series.data.containsKey(filterIndex)) {
+      return series.data[filterIndex]!;
+    }
+    return series.data[1] ?? [20.0, 30.0, 25.0, 35.0, 30.0, 25.0, 30.0];
+  }
+
   int _getAverageForFilter(int filterIndex) {
     if (widget.customAverages != null &&
         widget.customAverages!.containsKey(filterIndex)) {
@@ -138,18 +227,43 @@ class _AttendanceChartState extends State<AttendanceChart>
     return AttendanceChart.defaultAverages[filterIndex] ?? 80;
   }
 
+  int _getComparisonAverage(int filterIndex) {
+    if (_series.isEmpty) return 80;
+    int total = 0;
+    int count = 0;
+    for (int i = 0; i < _series.length; i++) {
+      if (_hiddenSeriesIndices.contains(i)) continue;
+      final s = _series[i];
+      if (s.average != null) {
+        total += s.average!;
+      } else {
+        final vals = _getDataForSeries(s, filterIndex);
+        total += (vals.reduce((a, b) => a + b) / vals.length * 2.5).round();
+      }
+      count++;
+    }
+    return count > 0 ? (total / count).round() : 80;
+  }
+
   void _onSelectFilter(int index) {
     if (_selectedFilter == index) return;
 
-    final newTarget = _getDataForFilter(index);
-    final newAvg = _getAverageForFilter(index);
-
     setState(() {
       _selectedFilter = index;
-      _previousValues = List<double>.from(_currentValues);
-      _targetValues = List<double>.from(newTarget);
       _previousAverage = _displayedAverage;
-      _targetAverage = newAvg;
+
+      if (widget.isComparison) {
+        for (int sIdx = 0; sIdx < _series.length; sIdx++) {
+          _previousSeriesValues[sIdx] = List<double>.from(_currentSeriesValues[sIdx]);
+          _targetSeriesValues[sIdx] = List<double>.from(_getDataForSeries(_series[sIdx], index));
+        }
+        _targetAverage = _getComparisonAverage(index);
+      } else {
+        final newTarget = _getDataForFilter(index);
+        _previousValues = List<double>.from(_currentValues);
+        _targetValues = List<double>.from(newTarget);
+        _targetAverage = _getAverageForFilter(index);
+      }
       _activeTouchIndex = null;
     });
 
@@ -167,8 +281,10 @@ class _AttendanceChartState extends State<AttendanceChart>
 
   @override
   Widget build(BuildContext context) {
+    final double cardHeight = widget.isComparison ? widget.height + 32 : widget.height;
+
     return Container(
-      height: widget.height,
+      height: cardHeight,
       margin: widget.margin ?? const EdgeInsets.symmetric(horizontal: 26),
       decoration: BoxDecoration(
         color: Colors.white,
@@ -230,11 +346,19 @@ class _AttendanceChartState extends State<AttendanceChart>
                       onHorizontalDragEnd: (_) => _clearTouchWithDelay(),
                       child: CustomPaint(
                         size: chartSize,
-                        painter: _AttendanceSplineChartPainter(
-                          values: _currentValues,
-                          revealProgress: _revealAnimation.value,
-                          activeIndex: _activeTouchIndex,
-                        ),
+                        painter: widget.isComparison
+                            ? _AttendanceComparisonChartPainter(
+                                series: _series,
+                                currentValuesList: _currentSeriesValues,
+                                hiddenIndices: _hiddenSeriesIndices,
+                                revealProgress: _revealAnimation.value,
+                                activeIndex: _activeTouchIndex,
+                              )
+                            : _AttendanceSplineChartPainter(
+                                values: _currentValues,
+                                revealProgress: _revealAnimation.value,
+                                activeIndex: _activeTouchIndex,
+                              ),
                       ),
                     );
                   },
@@ -242,13 +366,74 @@ class _AttendanceChartState extends State<AttendanceChart>
               },
             ),
           ),
+
+          // Interactive Legend Pills for Comparison Mode
+          if (widget.isComparison) ...[
+            Container(
+              height: 1,
+              color: const Color(0xFFE6E6E6),
+            ),
+            Container(
+              height: 32,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              alignment: Alignment.centerLeft,
+              child: Wrap(
+                spacing: 12,
+                runSpacing: 4,
+                children: List.generate(_series.length, (index) {
+                  final series = _series[index];
+                  final isHidden = _hiddenSeriesIndices.contains(index);
+                  return GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      setState(() {
+                        if (isHidden) {
+                          _hiddenSeriesIndices.remove(index);
+                        } else {
+                          if (_hiddenSeriesIndices.length < _series.length - 1) {
+                            _hiddenSeriesIndices.add(index);
+                          }
+                        }
+                        _targetAverage = _getComparisonAverage(_selectedFilter);
+                      });
+                    },
+                    child: Opacity(
+                      opacity: isHidden ? 0.35 : 1.0,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 9,
+                            height: 9,
+                            decoration: BoxDecoration(
+                              color: series.color,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            series.name,
+                            style: GoogleFonts.inter(
+                              fontSize: 11.2,
+                              fontWeight: FontWeight.w500,
+                              color: isHidden ? const Color(0xFFA3A3A3) : Colors.black,
+                              decoration: isHidden ? TextDecoration.lineThrough : null,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }),
+              ),
+            ),
+          ],
         ],
       ),
     );
   }
 
   void _handleTouch(Offset localPos, Size size) {
-    // Chart plot geometry constants
     const plotLeft = 24.0;
     final plotRight = size.width - 12.0;
     final plotWidth = plotRight - plotLeft;
@@ -258,9 +443,13 @@ class _AttendanceChartState extends State<AttendanceChart>
       return;
     }
 
-    final double step = plotWidth / (_currentValues.length - 1);
+    final length = widget.isComparison && _series.isNotEmpty
+        ? _series.first.data[_selectedFilter]?.length ?? 7
+        : _currentValues.length;
+
+    final double step = plotWidth / (length - 1);
     final double relativeX = (localPos.dx - plotLeft).clamp(0.0, plotWidth);
-    final int nearestIndex = (relativeX / step).round().clamp(0, _currentValues.length - 1);
+    final int nearestIndex = (relativeX / step).round().clamp(0, length - 1);
 
     setState(() {
       _activeTouchIndex = nearestIndex;
@@ -365,6 +554,255 @@ class _FilterPill extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Custom painter rendering multi-line comparison chart without area fills.
+class _AttendanceComparisonChartPainter extends CustomPainter {
+  final List<AttendanceSeries> series;
+  final List<List<double>> currentValuesList;
+  final Set<int> hiddenIndices;
+  final double revealProgress;
+  final int? activeIndex;
+
+  _AttendanceComparisonChartPainter({
+    required this.series,
+    required this.currentValuesList,
+    required this.hiddenIndices,
+    required this.revealProgress,
+    this.activeIndex,
+  });
+
+  static const List<String> _xLabels = [
+    'Sun',
+    'Mon',
+    'Tue',
+    'Wed',
+    'Thu',
+    'Fri',
+    'Sat',
+  ];
+  static const List<String> _yLabels = ['40', '30', '20', '10'];
+
+  static const double _minValue = 10.0;
+  static const double _maxValue = 40.0;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (series.isEmpty || currentValuesList.isEmpty) return;
+
+    const double plotLeft = 24.0;
+    final double plotRight = size.width - 12.0;
+    const double plotTop = 16.0;
+    final double plotBottom = size.height - 24.0;
+    final double plotWidth = plotRight - plotLeft;
+    final double plotHeight = plotBottom - plotTop;
+
+    final gridPaint = Paint()
+      ..color = const Color(0xFFE6E6E6)
+      ..strokeWidth = 0.98;
+
+    final yLabelStyle = GoogleFonts.inter(
+      fontSize: 9.8,
+      color: const Color(0xFFA3A3A3),
+      fontWeight: FontWeight.normal,
+    );
+
+    // 1. Draw Horizontal Grid Lines and Y-Axis Labels
+    for (int i = 0; i < _yLabels.length; i++) {
+      final double y = plotTop + (plotHeight * i / (_yLabels.length - 1));
+      canvas.drawLine(Offset(plotLeft, y), Offset(plotRight, y), gridPaint);
+
+      final tp = _textPainter(_yLabels[i], yLabelStyle);
+      tp.paint(canvas, Offset(plotLeft - tp.width - 4, y - tp.height / 2));
+    }
+
+    // 2. Draw Vertical Grid Lines & X-Axis Labels
+    final int dataLength = currentValuesList.first.length;
+    final double xStep = plotWidth / (dataLength - 1);
+    for (int i = 0; i < dataLength; i++) {
+      final double x = plotLeft + i * xStep;
+      canvas.drawLine(Offset(x, plotTop), Offset(x, plotBottom), gridPaint);
+
+      if (i < _xLabels.length) {
+        final tp = _textPainter(_xLabels[i], yLabelStyle);
+        tp.paint(canvas, Offset(x - tp.width / 2, plotBottom + 6));
+      }
+    }
+
+    // 3. Draw each visible series line
+    final Map<int, List<Offset>> seriesPointsMap = {};
+
+    for (int sIdx = 0; sIdx < series.length; sIdx++) {
+      if (hiddenIndices.contains(sIdx)) continue;
+      final values = currentValuesList[sIdx];
+      final List<Offset> points = [];
+
+      for (int i = 0; i < values.length; i++) {
+        final double x = plotLeft + i * xStep;
+        final double animatedVal = _minValue + (values[i] - _minValue) * revealProgress;
+        final double y = _yForValue(animatedVal, plotTop, plotBottom);
+        points.add(Offset(x, y));
+      }
+
+      if (points.length < 2) continue;
+      seriesPointsMap[sIdx] = points;
+
+      final Path splinePath = _buildSplinePath(points);
+
+      final strokePaint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.96
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..color = series[sIdx].color;
+
+      canvas.drawPath(splinePath, strokePaint);
+    }
+
+    // 4. Interactive Touch / Scrub Indicator and Tooltip for Comparison
+    if (activeIndex != null && activeIndex! >= 0 && activeIndex! < dataLength) {
+      final double activeX = plotLeft + activeIndex! * xStep;
+
+      // Draw vertical dashed guide
+      final linePaint = Paint()
+        ..color = Colors.black.withValues(alpha: 0.3)
+        ..strokeWidth = 1.0;
+
+      double curY = plotTop;
+      const dashHeight = 4.0;
+      const dashGap = 3.0;
+      while (curY < plotBottom) {
+        canvas.drawLine(
+          Offset(activeX, curY),
+          Offset(activeX, (curY + dashHeight).clamp(plotTop, plotBottom)),
+          linePaint,
+        );
+        curY += dashHeight + dashGap;
+      }
+
+      // Draw active dots and construct tooltip summary
+      List<String> tooltipLines = [_xLabels[activeIndex!]];
+      for (int sIdx = 0; sIdx < series.length; sIdx++) {
+        if (hiddenIndices.contains(sIdx)) continue;
+        if (!seriesPointsMap.containsKey(sIdx)) continue;
+        final points = seriesPointsMap[sIdx]!;
+        if (activeIndex! < points.length) {
+          final pt = points[activeIndex!];
+          final val = currentValuesList[sIdx][activeIndex!];
+
+          // Draw marker circle
+          final ringPaint = Paint()..color = Colors.white..style = PaintingStyle.fill;
+          final dotPaint = Paint()..color = series[sIdx].color..style = PaintingStyle.fill;
+          canvas.drawCircle(pt, 4.5, ringPaint);
+          canvas.drawCircle(pt, 3.2, dotPaint);
+
+          tooltipLines.add('${series[sIdx].name}: ${val.toStringAsFixed(1)}');
+        }
+      }
+
+      if (tooltipLines.length > 1) {
+        _drawComparisonTooltip(canvas, activeX, plotTop, plotBottom, tooltipLines);
+      }
+    }
+  }
+
+  double _yForValue(double val, double plotTop, double plotBottom) {
+    final double clamped = val.clamp(_minValue, _maxValue);
+    final double ratio = (clamped - _minValue) / (_maxValue - _minValue);
+    return plotBottom - (ratio * (plotBottom - plotTop));
+  }
+
+  Path _buildSplinePath(List<Offset> pts) {
+    final Path path = Path();
+    if (pts.isEmpty) return path;
+
+    path.moveTo(pts.first.dx, pts.first.dy);
+    if (pts.length == 1) return path;
+
+    for (int i = 0; i < pts.length - 1; i++) {
+      final p0 = i > 0 ? pts[i - 1] : pts[i];
+      final p1 = pts[i];
+      final p2 = pts[i + 1];
+      final p3 = i < pts.length - 2 ? pts[i + 2] : p2;
+
+      final cp1 = Offset(
+        p1.dx + (p2.dx - p0.dx) / 5.5,
+        p1.dy + (p2.dy - p0.dy) / 5.5,
+      );
+      final cp2 = Offset(
+        p2.dx - (p3.dx - p1.dx) / 5.5,
+        p2.dy - (p3.dy - p1.dy) / 5.5,
+      );
+
+      path.cubicTo(cp1.dx, cp1.dy, cp2.dx, cp2.dy, p2.dx, p2.dy);
+    }
+    return path;
+  }
+
+  void _drawComparisonTooltip(
+    Canvas canvas,
+    double xPos,
+    double plotTop,
+    double plotBottom,
+    List<String> lines,
+  ) {
+    final textPainters = lines.map((l) => _textPainter(
+          l,
+          GoogleFonts.inter(
+            fontSize: 9.0,
+            fontWeight: FontWeight.w600,
+            color: Colors.white,
+          ),
+        )).toList();
+
+    const hPad = 6.0;
+    const vPad = 4.0;
+    double maxW = 0;
+    double totalH = 0;
+    for (final tp in textPainters) {
+      if (tp.width > maxW) maxW = tp.width;
+      totalH += tp.height + 2.0;
+    }
+    totalH -= 2.0;
+
+    final badgeWidth = maxW + hPad * 2;
+    final badgeHeight = totalH + vPad * 2;
+
+    double badgeY = plotTop + 10;
+    final double badgeX = (xPos - badgeWidth / 2).clamp(24.0, 320.0);
+
+    final badgeRect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(badgeX, badgeY, badgeWidth, badgeHeight),
+      const Radius.circular(5),
+    );
+
+    final badgeBgPaint = Paint()
+      ..color = AppColors.navBar
+      ..style = PaintingStyle.fill;
+    canvas.drawRRect(badgeRect, badgeBgPaint);
+
+    double currentY = badgeY + vPad;
+    for (final tp in textPainters) {
+      tp.paint(canvas, Offset(badgeX + hPad, currentY));
+      currentY += tp.height + 2.0;
+    }
+  }
+
+  TextPainter _textPainter(String text, TextStyle style) {
+    final tp = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    return tp;
+  }
+
+  @override
+  bool shouldRepaint(covariant _AttendanceComparisonChartPainter oldDelegate) {
+    return oldDelegate.revealProgress != revealProgress ||
+        oldDelegate.activeIndex != activeIndex ||
+        oldDelegate.currentValuesList != currentValuesList ||
+        oldDelegate.hiddenIndices != hiddenIndices;
   }
 }
 

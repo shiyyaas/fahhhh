@@ -280,7 +280,7 @@ class _SubjectsTabState extends State<_SubjectsTab> {
 
     return Column(
       children: [
-        const AttendanceChart(),
+        const AttendanceChart(isComparison: true),
         const SizedBox(height: 12),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 34),
