@@ -24,6 +24,8 @@ class ApiEndpoints {
 
   // Auth & Upload
   static const String login = '/auth/login';
+  static const String forgotPassword = '/auth/forgot-password';
+  static const String resetPassword = '/auth/reset-password';
   static const String uploadAvatar = '/upload/avatar';
 
   // Dashboard

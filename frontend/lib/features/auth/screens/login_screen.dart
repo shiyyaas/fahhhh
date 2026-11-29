@@ -103,7 +103,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
               Align(
                 alignment: Alignment.centerRight,
                 child: TextButton(
-                  onPressed: () {},
+                  onPressed: () {
+                    context.push('/forgot-password');
+                  },
                   child: Text(
                     'Forgot password?',
                     style: AppTextStyles.small.copyWith(
