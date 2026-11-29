@@ -184,12 +184,12 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
         user != null &&
         _matchesTeacher(_selectedTeacher, user.name);
 
-    final deptClasses = ref.watch(departmentClassesProvider).value ?? [];
+    final deptClasses = ref.watch(departmentClassesProvider).valueOrNull ?? [];
     final currentClasses = deptClasses.isNotEmpty
         ? deptClasses.map((c) => c.name).toList()
         : _classesList;
 
-    final deptTeachers = ref.watch(departmentTeachersProvider).value ?? [];
+    final deptTeachers = ref.watch(departmentTeachersProvider).valueOrNull ?? [];
     final currentTeachers = deptTeachers.isNotEmpty
         ? deptTeachers.map((t) => t.name).toList()
         : _teachersList;
@@ -207,11 +207,11 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
       _selectedSortClass = widget.classId!;
     }
 
-    // Watch backend timetable data
-    final allTimetableAsync = ref.watch(allTimetableProvider);
-    final rawSlots = allTimetableAsync.value ?? [];
-    // MongoDB query is the source of truth; successful CRUD invalidates it.
-    final allSlots = rawSlots;
+    // Role-scoped timetable: HOD gets every batch, students their batch and
+    // teachers only their own periods.
+    final timetableAsync = ref.watch(userTimetableProvider);
+    final allSlots = timetableAsync.valueOrNull ?? const <TimetableSlot>[];
+    final timetableError = timetableAsync.hasError ? timetableAsync.error : null;
 
     // Use actual start times to determine period rows. MongoDB ObjectIds
     // must never be interpreted as period numbers.
@@ -237,8 +237,10 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
             targetClass.trim().toLowerCase();
       }
 
-      // Teacher timetable is derived from the same all-batches collection.
-      // Prefer MongoDB reference IDs; fall back to names for legacy records.
+      // Teachers already receive only their own periods from the server.
+      if (!isHOD && !isStudent) return true;
+
+      // HOD teacher view: prefer MongoDB reference IDs, fall back to names.
       if (selectedTeacherId != null &&
           selectedTeacherId.isNotEmpty &&
           slot.teacherId != null &&
@@ -289,6 +291,20 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
               ),
 
               const SizedBox(height: 12),
+
+              if (timetableError != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 8,
+                  ),
+                  child: Text(
+                    'Unable to load the timetable: $timetableError',
+                    style: AppTextStyles.small.copyWith(
+                      color: AppColors.danger,
+                    ),
+                  ),
+                ),
 
               // ── HOD controls ────────────────────────────────────────────
               if (isHOD && widget.teacherName == null) ...[
@@ -610,10 +626,12 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                   await notifier.saveSlot(slot);
                 }
                 if (dialogContext.mounted) Navigator.pop(dialogContext);
-                showAddedSnackBar(this.context, 'Timetable entry');
+                if (!context.mounted) return;
+                showAddedSnackBar(context, 'Timetable entry');
               } catch (e) {
+                if (!context.mounted) return;
                 setDialogState(() => saving = false);
-                ScaffoldMessenger.of(this.context).showSnackBar(
+                ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(content: Text('Error: $e')),
                 );
               }
@@ -708,12 +726,14 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                       try {
                         await ref.read(timetableNotifierProvider.notifier).deleteSlot(existing.id);
                         if (dialogContext.mounted) Navigator.pop(dialogContext);
-                        ScaffoldMessenger.of(this.context).showSnackBar(
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(content: Text('Entry deleted')),
                         );
                       } catch (e) {
+                        if (!context.mounted) return;
                         setDialogState(() => saving = false);
-                        ScaffoldMessenger.of(this.context).showSnackBar(
+                        ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(content: Text('Delete failed: $e')),
                         );
                       }
@@ -1773,7 +1793,7 @@ class _SelectTeacherDialogState extends ConsumerState<_SelectTeacherDialog> {
   @override
   Widget build(BuildContext context) {
     final teachersAsync = ref.watch(departmentTeachersProvider);
-    final teachers = teachersAsync.value ?? [];
+    final teachers = teachersAsync.valueOrNull ?? [];
 
     // Fallback list if provider is empty (though it shouldn't be if we got here)
     final teacherNames = teachers.isNotEmpty

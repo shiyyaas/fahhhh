@@ -1,7 +1,21 @@
 import 'user_role.dart';
 
 class CurrentUser {
+  /// The `User` document id returned by `POST /api/auth/login`.
+  ///
+  /// This is the authentication record, not the Student/Teacher profile.
+  /// Endpoints under `/api/students/:id` and `/api/teachers/:id` expect
+  /// [profileId] instead.
   final String? id;
+
+  /// The Student or Teacher document id, used by profile-scoped endpoints
+  /// (`/api/students/:id`, `/api/teachers/:id`, `/api/attendance/student/:id`,
+  /// `/api/timetable/teacher/:id`).
+  final String? profileId;
+
+  /// The student's batch (`Batch` document id), when known.
+  final String? batchId;
+
   final String email;
   final String name;
   final UserRole role;
@@ -23,6 +37,8 @@ class CurrentUser {
 
   const CurrentUser({
     this.id,
+    this.profileId,
+    this.batchId,
     required this.email,
     required this.name,
     required this.role,
@@ -41,6 +57,8 @@ class CurrentUser {
 
   CurrentUser copyWith({
     String? id,
+    String? profileId,
+    String? batchId,
     String? email,
     String? name,
     UserRole? role,
@@ -58,6 +76,8 @@ class CurrentUser {
   }) {
     return CurrentUser(
       id: id ?? this.id,
+      profileId: profileId ?? this.profileId,
+      batchId: batchId ?? this.batchId,
       email: email ?? this.email,
       name: name ?? this.name,
       role: role ?? this.role,
@@ -78,6 +98,8 @@ class CurrentUser {
   Map<String, dynamic> toJson() {
     return {
       'id': id,
+      'profileId': profileId,
+      'batchId': batchId,
       'email': email,
       'name': name,
       'role': role.name,
@@ -98,6 +120,8 @@ class CurrentUser {
   factory CurrentUser.fromJson(Map<String, dynamic> json) {
     return CurrentUser(
       id: json['id'] as String? ?? json['_id'] as String?,
+      profileId: json['profileId'] as String?,
+      batchId: json['batchId'] as String?,
       email: json['email'] as String,
       name: json['name'] as String,
       role: UserRole.values.byName(json['role'] as String),

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -36,10 +37,36 @@ import '../../features/profile/models/student_profile.dart';
 import '../../features/my_subjects/screens/student_subject_detail_screen.dart';
 import '../../features/department/screens/teacher_attendance_history_screen.dart';
 import '../../features/profile/screens/attendance_history_screen.dart';
+import '../../features/auth/providers/auth_provider.dart';
+
+/// Rebuilds the router when the session changes so [GoRouter.redirect] runs
+/// again after login, logout and token expiry.
+class _AuthRefreshNotifier extends ChangeNotifier {
+  _AuthRefreshNotifier(Ref ref) {
+    ref.listen(authNotifierProvider, (previous, next) => notifyListeners());
+  }
+}
 
 final routerProvider = Provider<GoRouter>((ref) {
+  final refreshNotifier = _AuthRefreshNotifier(ref);
+  ref.onDispose(refreshNotifier.dispose);
+
   return GoRouter(
     initialLocation: '/',
+    refreshListenable: refreshNotifier,
+    redirect: (context, state) {
+      final isAuthenticated = ref.read(authNotifierProvider).isLoggedIn;
+      final location = state.matchedLocation;
+      // Splash picks its own destination, and password recovery must stay
+      // reachable while signed out.
+      final isPublic = location == '/' ||
+          location == '/login' ||
+          location == '/forgot-password' ||
+          location == '/reset-password';
+
+      if (!isAuthenticated) return isPublic ? null : '/login';
+      return location == '/login' ? '/home' : null;
+    },
     routes: [
       GoRoute(
         path: '/',

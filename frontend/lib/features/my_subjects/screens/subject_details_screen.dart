@@ -67,7 +67,7 @@ class _SubjectDetailsScreenState extends ConsumerState<SubjectDetailsScreen> {
 
   List<DepartmentStudent> get _students {
     final studentsAsync = ref.watch(departmentStudentsProvider(widget.className));
-    return studentsAsync.value ?? [];
+    return studentsAsync.valueOrNull ?? [];
   }
 
   @override

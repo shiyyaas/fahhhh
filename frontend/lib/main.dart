@@ -1,3 +1,5 @@
+import 'package:fahhhh/core/network/api_client.dart';
+import 'package:fahhhh/core/network/auth_token_store.dart';
 import 'package:fahhhh/core/routes/app_router.dart';
 import 'package:fahhhh/core/theme_data/design_system.dart';
 import 'package:fahhhh/features/auth/providers/auth_provider.dart';
@@ -8,11 +10,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final prefs = await SharedPreferences.getInstance();
+  final tokenStore = AuthTokenStore();
+  await tokenStore.load();
 
   runApp(
     ProviderScope(
       overrides: [
         sharedPreferencesProvider.overrideWithValue(prefs),
+        authTokenStoreProvider.overrideWithValue(tokenStore),
       ],
       child: const MyApp(),
     ),

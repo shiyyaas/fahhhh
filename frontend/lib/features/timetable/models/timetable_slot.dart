@@ -19,7 +19,6 @@ class TimetableSlot {
   // Attendance information
   final AttendanceStatus status;
   final AttendanceStatus studentStatus;
-  final Map<String, AttendanceStatus> studentAttendance;
 
   // Backend MongoDB references
   final String? subjectId;
@@ -37,7 +36,6 @@ class TimetableSlot {
     this.roomNo = '',
     this.status = AttendanceStatus.pending,
     this.studentStatus = AttendanceStatus.pending,
-    this.studentAttendance = const {},
     this.subjectId,
     this.teacherId,
     this.batchId,
@@ -54,7 +52,6 @@ class TimetableSlot {
     String? roomNo,
     AttendanceStatus? status,
     AttendanceStatus? studentStatus,
-    Map<String, AttendanceStatus>? studentAttendance,
     String? subjectId,
     String? teacherId,
     String? batchId,
@@ -70,8 +67,6 @@ class TimetableSlot {
       roomNo: roomNo ?? this.roomNo,
       status: status ?? this.status,
       studentStatus: studentStatus ?? this.studentStatus,
-      studentAttendance:
-          studentAttendance ?? this.studentAttendance,
       subjectId: subjectId ?? this.subjectId,
       teacherId: teacherId ?? this.teacherId,
       batchId: batchId ?? this.batchId,

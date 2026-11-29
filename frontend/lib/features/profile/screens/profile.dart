@@ -57,7 +57,7 @@ class Profile extends ConsumerWidget {
 
     // Fetch subjects from backend departmentSubjectsProvider
     final subjectsAsync = ref.watch(departmentSubjectsProvider);
-    final allSubjects = subjectsAsync.value ?? [];
+    final allSubjects = subjectsAsync.valueOrNull ?? [];
     String subjectsText = 'Python, Software Engineering';
     if (allSubjects.isNotEmpty) {
       if (isTeacher) {

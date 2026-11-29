@@ -1,4 +1,3 @@
-import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -112,7 +111,6 @@ class _AttendanceChartState extends State<AttendanceChart>
   late List<List<double>> _currentSeriesValues;
   final Set<int> _hiddenSeriesIndices = {};
 
-  late int _previousAverage;
   late int _targetAverage;
   int? _activeTouchIndex;
 
@@ -125,12 +123,10 @@ class _AttendanceChartState extends State<AttendanceChart>
       final seriesList = widget.seriesList ?? AttendanceChart.defaultComparisonSeries;
       _currentSeriesValues = seriesList.map((s) => List<double>.from(_getDataForSeries(s, _selectedFilter))).toList();
       final avg = _getComparisonAverage(_selectedFilter);
-      _previousAverage = avg;
       _targetAverage = avg;
     } else {
       _currentValues = List<double>.from(_getDataForFilter(_selectedFilter));
       final avg = _getAttendanceAverageForFilter(_selectedFilter);
-      _previousAverage = avg;
       _targetAverage = avg;
     }
 
@@ -213,7 +209,6 @@ class _AttendanceChartState extends State<AttendanceChart>
 
     setState(() {
       _selectedFilter = index;
-      _previousAverage = _targetAverage;
 
       if (widget.isComparison) {
         final seriesList = widget.seriesList ?? AttendanceChart.defaultComparisonSeries;

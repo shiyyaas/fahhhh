@@ -1,30 +1,29 @@
 import 'package:dio/dio.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
+import '../../../core/network/auth_token_store.dart';
 import '../models/current_user.dart';
 import '../models/user_role.dart';
 import 'auth_repository.dart';
 
 class NetworkAuthRepository implements AuthRepository {
   final ApiClient _apiClient;
-  final SharedPreferences _prefs;
+  final AuthTokenStore _tokenStore;
 
   NetworkAuthRepository({
     required ApiClient apiClient,
-    required SharedPreferences prefs,
+    required AuthTokenStore tokenStore,
   })  : _apiClient = apiClient,
-        _prefs = prefs;
+        _tokenStore = tokenStore;
 
   @override
   Future<CurrentUser> login(String email, String password) async {
     final trimmedEmail = email.trim();
-    final trimmedPassword = password.trim();
 
     if (trimmedEmail.isEmpty) {
       throw Exception("Email cannot be empty");
     }
-    if (trimmedPassword.isEmpty) {
+    if (password.isEmpty) {
       throw Exception("Password cannot be empty");
     }
 
@@ -33,7 +32,7 @@ class NetworkAuthRepository implements AuthRepository {
         ApiEndpoints.login,
         data: {
           'email': trimmedEmail,
-          'password': trimmedPassword,
+          'password': password,
         },
       );
 
@@ -43,9 +42,10 @@ class NetworkAuthRepository implements AuthRepository {
       }
 
       final token = data['token'] as String?;
-      if (token != null) {
-        await _prefs.setString('auth_token', token);
+      if (token == null || token.isEmpty) {
+        throw Exception('Login response did not include a session token');
       }
+      await _tokenStore.save(token);
 
       final userMap = data['user'] as Map<String, dynamic>;
       final rawRole = (userMap['role'] as String? ?? 'STUDENT').toUpperCase();
@@ -65,6 +65,8 @@ class NetworkAuthRepository implements AuthRepository {
 
       final currentUser = CurrentUser(
         id: userMap['id'] as String? ?? userMap['_id'] as String?,
+        profileId: userMap['profileId'] as String?,
+        batchId: userMap['batchId'] as String?,
         name: userMap['name'] as String? ?? 'User',
         email: userMap['email'] as String? ?? trimmedEmail,
         role: role,
@@ -97,28 +99,56 @@ class NetworkAuthRepository implements AuthRepository {
 
   @override
   Future<void> forgotPassword(String email) async {
-    final response = await _apiClient.post(
-      ApiEndpoints.forgotPassword,
-      data: {'email': email},
-    );
-    final data = response.data as Map<String, dynamic>;
-    if (data['success'] != true) {
-      throw Exception(data['message'] ?? 'Failed to send password reset email');
+    final trimmedEmail = email.trim();
+    if (trimmedEmail.isEmpty) {
+      throw Exception('Email cannot be empty');
+    }
+
+    try {
+      final response = await _apiClient.post(
+        ApiEndpoints.forgotPassword,
+        data: {'email': trimmedEmail},
+      );
+      final data = response.data;
+      if (data is! Map || data['success'] != true) {
+        throw Exception(
+          data is Map
+              ? data['message'] ?? 'Unable to send reset email'
+              : 'Invalid server response',
+        );
+      }
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      throw Exception(
+        data is Map
+            ? data['message'] ?? 'Unable to send reset email'
+            : 'Unable to reach the server',
+      );
     }
   }
 
   @override
   Future<void> resetPassword(String token, String newPassword) async {
-    final response = await _apiClient.post(
-      ApiEndpoints.resetPassword,
-      data: {
-        'token': token,
-        'newPassword': newPassword,
-      },
-    );
-    final data = response.data as Map<String, dynamic>;
-    if (data['success'] != true) {
-      throw Exception(data['message'] ?? 'Failed to reset password');
+    try {
+      final response = await _apiClient.post(
+        ApiEndpoints.resetPassword,
+        data: {'token': token, 'newPassword': newPassword},
+      );
+      final data = response.data;
+      if (data is! Map || data['success'] != true) {
+        throw Exception(
+          data is Map
+              ? data['message'] ?? 'Unable to reset password'
+              : 'Invalid server response',
+        );
+      }
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      throw Exception(
+        data is Map
+            ? data['message'] ?? 'Unable to reset password'
+            : 'Unable to reach the server',
+      );
     }
   }
 }

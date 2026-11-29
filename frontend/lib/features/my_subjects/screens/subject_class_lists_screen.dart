@@ -40,7 +40,7 @@ class _SubjectClassListsScreenState extends ConsumerState<SubjectClassListsScree
 
   @override
   Widget build(BuildContext context) {
-    final rawClasses = ref.watch(departmentClassesProvider).value ?? [];
+    final rawClasses = ref.watch(departmentClassesProvider).valueOrNull ?? [];
     final query = _query.trim().toLowerCase();
     final classes = rawClasses
         .where((c) =>

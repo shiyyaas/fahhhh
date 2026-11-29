@@ -73,7 +73,7 @@ class _StudentSubjectDetailScreenState
   @override
   Widget build(BuildContext context) {
     final authUser = ref.watch(authProvider).user;
-    final studentId = authUser?.id ?? '';
+    final studentId = authUser?.profileId ?? '';
     final historyAsync = ref.watch(studentAttendanceHistoryProvider(studentId));
 
     final List<StudentSubjectRecord> allRecords = historyAsync.maybeWhen(
