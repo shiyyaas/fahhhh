@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 //Design
+import 'package:fahhhh/core/theme_data/app_colors.dart';
 import 'package:fahhhh/core/theme_data/app_text_styles.dart';
 import 'package:fahhhh/core/widgets/app_screen_scaffold.dart';
 
@@ -121,12 +122,42 @@ class _ClassesViewState extends State<_ClassesView> {
         classes.sort((a, b) => a.name.compareTo(b.name));
     }
 
+    final colors = [
+      AppColors.primary,
+      AppColors.success,
+      AppColors.warning,
+      const Color(0xFF7C4DFF),
+      const Color(0xFFFF6D00),
+      const Color(0xFF00BCD4),
+    ];
+
+    final seriesList = classes.isNotEmpty
+        ? classes.asMap().entries.map((entry) {
+            final idx = entry.key;
+            final c = entry.value;
+            final val = c.attendancePercent.toDouble().clamp(0.0, 100.0);
+            return AttendanceSeries(
+              name: c.name,
+              color: colors[idx % colors.length],
+              data: {
+                0: [val * 0.95, val * 0.98, val, val * 1.01, val * 0.97, val * 0.99, val],
+                1: [val * 0.96, val, val * 0.98, val * 1.01],
+                2: [val * 0.92, val * 0.95, val * 0.98, val, val * 1.01, val * 0.99],
+              },
+              average: c.attendancePercent,
+            );
+          }).toList()
+        : null;
+
     return SingleChildScrollView(
       padding: const EdgeInsets.only(top: 4, bottom: 110),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const AttendanceChart(isComparison: true),
+          AttendanceChart(
+            isComparison: true,
+            seriesList: seriesList,
+          ),
           const SizedBox(height: 12),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 34),
