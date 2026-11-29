@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:fahhhh/core/theme_data/app_colors.dart';
-import 'package:fahhhh/core/theme_data/app_text_styles.dart';
 import 'package:fahhhh/core/widgets/input_fields.dart';
 import 'package:fahhhh/core/widgets/app_screen_scaffold.dart';
 import 'package:fahhhh/core/widgets/app_back_header.dart';
@@ -37,8 +36,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
     _appaarController = TextEditingController(text: widget.rollNumber);
     _aadharController = TextEditingController(text: '9893 8145 9338');
     _phoneController = TextEditingController(text: '6235223761');
-    _emailController =
-        TextEditingController(text: 'shiyasps@mescas.org');
+    _emailController = TextEditingController(text: 'shiyasps@mescas.org');
   }
 
   @override

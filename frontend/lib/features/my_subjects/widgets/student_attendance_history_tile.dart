@@ -12,10 +12,7 @@ import 'package:flutter/material.dart';
 class StudentAttendanceHistoryTile extends StatelessWidget {
   final StudentSubjectRecord record;
 
-  const StudentAttendanceHistoryTile({
-    super.key,
-    required this.record,
-  });
+  const StudentAttendanceHistoryTile({super.key, required this.record});
 
   @override
   Widget build(BuildContext context) {
@@ -26,10 +23,7 @@ class StudentAttendanceHistoryTile extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.primary,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: Colors.black,
-          width: 0.8,
-        ),
+        border: Border.all(color: Colors.black, width: 0.8),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,

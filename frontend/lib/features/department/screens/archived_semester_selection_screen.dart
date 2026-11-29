@@ -8,10 +8,7 @@ import '../../../core/widgets/app_back_header.dart';
 class ArchivedSemesterSelectionScreen extends StatelessWidget {
   final String batchName;
 
-  const ArchivedSemesterSelectionScreen({
-    super.key,
-    required this.batchName,
-  });
+  const ArchivedSemesterSelectionScreen({super.key, required this.batchName});
 
   static const List<String> semesters = [
     'S1',
@@ -29,33 +26,35 @@ class ArchivedSemesterSelectionScreen extends StatelessWidget {
     return Scaffold(
       body: AppScreenScaffold(
         child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(height: 18),
-              AppBackHeader(
-                title: 'Select the semester',
-                subtitle: 'View previous batches Attendance & Reports',
-                onBack: () => context.pop(),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SizedBox(height: 18),
+            AppBackHeader(
+              title: 'Select the semester',
+              subtitle: 'View previous batches Attendance & Reports',
+              onBack: () => context.pop(),
+            ),
+            const SizedBox(height: 36),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Wrap(
+                spacing: 16,
+                runSpacing: 16,
+                children: semesters.map((sem) {
+                  return _SemesterChip(
+                    semester: sem,
+                    onTap: () {
+                      if (!context.mounted) return;
+                      final fullClassId = '$batchName $sem';
+                      context.push(
+                        '/department-class/${Uri.encodeComponent(fullClassId)}',
+                      );
+                    },
+                  );
+                }).toList(),
               ),
-              const SizedBox(height: 36),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: Wrap(
-                  spacing: 16,
-                  runSpacing: 16,
-                  children: semesters.map((sem) {
-                    return _SemesterChip(
-                      semester: sem,
-                      onTap: () {
-                        if (!context.mounted) return;
-                        final fullClassId = '$batchName $sem';
-                        context.push('/department-class/${Uri.encodeComponent(fullClassId)}');
-                      },
-                    );
-                  }).toList(),
-                ),
-              ),
-            ],
+            ),
+          ],
         ),
       ),
     );
@@ -66,10 +65,7 @@ class _SemesterChip extends StatelessWidget {
   final String semester;
   final VoidCallback onTap;
 
-  const _SemesterChip({
-    required this.semester,
-    required this.onTap,
-  });
+  const _SemesterChip({required this.semester, required this.onTap});
 
   @override
   Widget build(BuildContext context) {

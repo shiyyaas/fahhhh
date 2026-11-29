@@ -24,7 +24,8 @@ class MoreButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final List<String> items = customItems ??
+    final List<String> items =
+        customItems ??
         (pageType != null
             ? HeaderMenuConfig.getMenuItems(
                 pageType: pageType!,
@@ -71,10 +72,7 @@ class MoreButton extends StatelessWidget {
     );
 
     if (items.isEmpty) {
-      return GestureDetector(
-        onTap: onTap,
-        child: buttonGraphic,
-      );
+      return GestureDetector(onTap: onTap, child: buttonGraphic);
     }
 
     return Theme(
@@ -99,11 +97,7 @@ class MoreButton extends StatelessWidget {
           final List<PopupMenuEntry<String>> popupEntries = [];
           for (int i = 0; i < items.length; i++) {
             if (i > 0) {
-              popupEntries.add(
-                const PopupMenuDivider(
-                  height: 1,
-                ),
-              );
+              popupEntries.add(const PopupMenuDivider(height: 1));
             }
             popupEntries.add(
               PopupMenuItem<String>(

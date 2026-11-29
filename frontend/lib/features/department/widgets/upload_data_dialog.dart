@@ -60,7 +60,8 @@ class _UploadDataDialogState extends ConsumerState<UploadDataDialog> {
                     onTap: () {
                       Navigator.pop(ctx);
                       setState(() {
-                        _selectedFileName = '${widget.fileBaseName}.${format.extension}';
+                        _selectedFileName =
+                            '${widget.fileBaseName}.${format.extension}';
                         _selectedExtension = format.extension;
                       });
                     },
@@ -74,9 +75,21 @@ class _UploadDataDialogState extends ConsumerState<UploadDataDialog> {
   }
 
   static const List<_FileFormat> _formats = [
-    _FileFormat(icon: Icons.picture_as_pdf_rounded, label: 'PDF Document', extension: 'pdf'),
-    _FileFormat(icon: Icons.table_chart_rounded, label: 'CSV Spreadsheet', extension: 'csv'),
-    _FileFormat(icon: Icons.grid_on_rounded, label: 'Excel Spreadsheet', extension: 'xlsx'),
+    _FileFormat(
+      icon: Icons.picture_as_pdf_rounded,
+      label: 'PDF Document',
+      extension: 'pdf',
+    ),
+    _FileFormat(
+      icon: Icons.table_chart_rounded,
+      label: 'CSV Spreadsheet',
+      extension: 'csv',
+    ),
+    _FileFormat(
+      icon: Icons.grid_on_rounded,
+      label: 'Excel Spreadsheet',
+      extension: 'xlsx',
+    ),
   ];
 
   Future<void> _confirmUpload() async {
@@ -85,7 +98,9 @@ class _UploadDataDialogState extends ConsumerState<UploadDataDialog> {
 
     try {
       final repo = ref.read(departmentRepositoryProvider);
-      final timestamp = DateTime.now().millisecondsSinceEpoch.toString().substring(7);
+      final timestamp = DateTime.now().millisecondsSinceEpoch
+          .toString()
+          .substring(7);
 
       if (widget.fileBaseName.contains('teachers')) {
         await repo.createTeacher(
@@ -97,7 +112,9 @@ class _UploadDataDialogState extends ConsumerState<UploadDataDialog> {
         ref.invalidate(departmentTeachersProvider);
       } else if (widget.fileBaseName.contains('students')) {
         final batches = await repo.getClasses();
-        final batchId = batches.isNotEmpty ? (batches.first.id ?? 'batch_default') : 'batch_default';
+        final batchId = batches.isNotEmpty
+            ? (batches.first.id ?? 'batch_default')
+            : 'batch_default';
         await repo.createStudent(
           studentName: 'Imported Student $timestamp',
           registerNo: '21/BCA/$timestamp',
@@ -120,7 +137,9 @@ class _UploadDataDialogState extends ConsumerState<UploadDataDialog> {
       Navigator.pop(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Successfully uploaded and synced ${_selectedFileName!} to backend!'),
+          content: Text(
+            'Successfully uploaded and synced ${_selectedFileName!} to backend!',
+          ),
           behavior: SnackBarBehavior.floating,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
@@ -280,11 +299,7 @@ class _SelectedFile extends StatelessWidget {
               ),
             ],
           ),
-          child: Icon(
-            iconFor(extension),
-            size: 29,
-            color: AppColors.surface,
-          ),
+          child: Icon(iconFor(extension), size: 29, color: AppColors.surface),
         ),
         const SizedBox(height: 10),
         Text(
@@ -325,10 +340,7 @@ class _FileTypeOption extends StatelessWidget {
       title: Text(format.label),
       subtitle: Text(
         '.${format.extension}',
-        style: const TextStyle(
-          fontSize: 12,
-          color: AppColors.textSecondary,
-        ),
+        style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
       ),
       onTap: onTap,
     );

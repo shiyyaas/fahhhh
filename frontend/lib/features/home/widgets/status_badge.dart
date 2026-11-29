@@ -14,20 +14,14 @@ enum AttendanceStatus {
 
 class StatusBadge extends StatelessWidget {
   final AttendanceStatus status;
-  const StatusBadge({
-    super.key,
-    required this.status,
-  });
+  const StatusBadge({super.key, required this.status});
 
   @override
   Widget build(BuildContext context) {
     final Color textColor = _getTextColor();
 
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 12,
-        vertical: 4,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
 
       decoration: BoxDecoration(
         color: _getBackgroundColor(),
@@ -54,7 +48,6 @@ class StatusBadge extends StatelessWidget {
         ),
       ),
     );
-
   }
 
   String _getStatusText() {
@@ -82,9 +75,7 @@ class StatusBadge extends StatelessWidget {
 
       case AttendanceStatus.ongoing:
         return 'Ongoing';
-
     }
-
   }
 
   Color? _getBackgroundColor() {
@@ -106,15 +97,11 @@ class StatusBadge extends StatelessWidget {
       case AttendanceStatus.missed:
       case AttendanceStatus.absent:
         return AppColors.danger.withValues(alpha: 0.6);
-
     }
-
   }
 
   Color _getTextColor() {
-
     switch (status) {
-      
       case AttendanceStatus.recorded:
       case AttendanceStatus.present:
         return AppColors.surface;
@@ -132,9 +119,6 @@ class StatusBadge extends StatelessWidget {
       case AttendanceStatus.missed:
       case AttendanceStatus.absent:
         return AppColors.surface;
-
     }
-
   }
-
 }

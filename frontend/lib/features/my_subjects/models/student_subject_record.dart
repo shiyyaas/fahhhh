@@ -6,10 +6,7 @@ class StudentSubjectRecord {
   final String dateStr; // e.g. "Jan 10 | Monday"
   final StudentAttendanceStatus status;
 
-  const StudentSubjectRecord({
-    required this.dateStr,
-    required this.status,
-  });
+  const StudentSubjectRecord({required this.dateStr, required this.status});
 }
 
 // Fallback mock date-wise attendance records commented out - live backend data is used instead.

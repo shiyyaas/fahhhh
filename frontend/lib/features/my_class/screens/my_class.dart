@@ -34,8 +34,6 @@ class MyClass extends ConsumerStatefulWidget {
 class _MyClassState extends ConsumerState<MyClass> {
   int _selectedTab = 0;
 
-
-
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider).user;
@@ -47,31 +45,25 @@ class _MyClassState extends ConsumerState<MyClass> {
     return Scaffold(
       body: AppScreenScaffold(
         child: Column(
-            children: [
-              const SizedBox(height: 8),
-              _MyClassHeader(
-                classId: classId,
-                selectedSegmentIndex: _selectedTab,
-              ),
-              const SizedBox(height: 14),
-              SegmentedToggle(
-                labels: const ['Students', 'Subjects'],
-                selectedIndex: _selectedTab,
-                onChanged: (index) => setState(() => _selectedTab = index),
-              ),
-              const SizedBox(height: 14),
-              Expanded(
-                child: _selectedTab == 0
-                    ? _StudentsTab(
-                        students: students,
-                        classId: classId,
-                      )
-                    : _SubjectsTab(
-                        subjects: subjects,
-                        classId: classId,
-                      ),
-              ),
-            ],
+          children: [
+            const SizedBox(height: 8),
+            _MyClassHeader(
+              classId: classId,
+              selectedSegmentIndex: _selectedTab,
+            ),
+            const SizedBox(height: 14),
+            SegmentedToggle(
+              labels: const ['Students', 'Subjects'],
+              selectedIndex: _selectedTab,
+              onChanged: (index) => setState(() => _selectedTab = index),
+            ),
+            const SizedBox(height: 14),
+            Expanded(
+              child: _selectedTab == 0
+                  ? _StudentsTab(students: students, classId: classId)
+                  : _SubjectsTab(subjects: subjects, classId: classId),
+            ),
+          ],
         ),
       ),
     );
@@ -92,10 +84,7 @@ class _MyClassHeader extends StatelessWidget {
   final String classId;
   final int selectedSegmentIndex;
 
-  const _MyClassHeader({
-    required this.classId,
-    this.selectedSegmentIndex = 0,
-  });
+  const _MyClassHeader({required this.classId, this.selectedSegmentIndex = 0});
 
   @override
   Widget build(BuildContext context) {
@@ -164,10 +153,12 @@ class _StudentsTabState extends State<_StudentsTab> {
   Widget build(BuildContext context) {
     final query = _query.trim().toLowerCase();
     final students = widget.students
-        .where((s) =>
-            query.isEmpty ||
-            s.name.toLowerCase().contains(query) ||
-            s.rollNumber.toLowerCase().contains(query))
+        .where(
+          (s) =>
+              query.isEmpty ||
+              s.name.toLowerCase().contains(query) ||
+              s.rollNumber.toLowerCase().contains(query),
+        )
         .toList();
 
     switch (_sortOption) {
@@ -263,17 +254,23 @@ class _SubjectsTabState extends State<_SubjectsTab> {
   Widget build(BuildContext context) {
     final query = _query.trim().toLowerCase();
     final subjects = widget.subjects
-        .where((s) =>
-            query.isEmpty ||
-            s.name.toLowerCase().contains(query) ||
-            s.teacher.toLowerCase().contains(query))
+        .where(
+          (s) =>
+              query.isEmpty ||
+              s.name.toLowerCase().contains(query) ||
+              s.teacher.toLowerCase().contains(query),
+        )
         .toList();
 
     switch (_sortOption) {
       case 'Highest':
-        subjects.sort((a, b) => b.attendancePercent.compareTo(a.attendancePercent));
+        subjects.sort(
+          (a, b) => b.attendancePercent.compareTo(a.attendancePercent),
+        );
       case 'Lowest':
-        subjects.sort((a, b) => a.attendancePercent.compareTo(b.attendancePercent));
+        subjects.sort(
+          (a, b) => a.attendancePercent.compareTo(b.attendancePercent),
+        );
       default: // 'Roll No'
         subjects.sort((a, b) => a.rollNumber.compareTo(b.rollNumber));
     }

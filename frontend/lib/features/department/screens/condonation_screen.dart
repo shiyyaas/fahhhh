@@ -45,7 +45,11 @@ class _CondonationScreenState extends ConsumerState<CondonationScreen> {
     final List<_CondonationEntry> students = defaultersAsync.maybeWhen(
       data: (defaulters) {
         return defaulters.map((d) {
-          final percent = double.tryParse(d['attendancePercentage']?.toString() ?? '0')?.round() ?? 0;
+          final percent =
+              double.tryParse(
+                d['attendancePercentage']?.toString() ?? '0',
+              )?.round() ??
+              0;
           return _CondonationEntry(
             student: DepartmentStudent(
               id: d['studentId']?.toString(),
@@ -60,10 +64,12 @@ class _CondonationScreenState extends ConsumerState<CondonationScreen> {
     );
     final query = _query.trim().toLowerCase();
     var visible = students
-        .where((s) =>
-            query.isEmpty ||
-            s.student.name.toLowerCase().contains(query) ||
-            s.student.rollNumber.toLowerCase().contains(query))
+        .where(
+          (s) =>
+              query.isEmpty ||
+              s.student.name.toLowerCase().contains(query) ||
+              s.student.rollNumber.toLowerCase().contains(query),
+        )
         .toList();
 
     visible = _sort(visible, _sortOption);
@@ -111,8 +117,9 @@ class _CondonationScreenState extends ConsumerState<CondonationScreen> {
                         final entry = visible[index];
                         return StudentListTile(
                           student: entry.student,
-                          trailing:
-                              CondonationPercentageBadge(percent: entry.percent),
+                          trailing: CondonationPercentageBadge(
+                            percent: entry.percent,
+                          ),
                         );
                       },
                     ),
@@ -124,7 +131,9 @@ class _CondonationScreenState extends ConsumerState<CondonationScreen> {
   }
 
   List<_CondonationEntry> _sort(
-      List<_CondonationEntry> entries, String option) {
+    List<_CondonationEntry> entries,
+    String option,
+  ) {
     final sorted = List<_CondonationEntry>.from(entries);
     switch (option) {
       case 'Highest':
@@ -132,7 +141,7 @@ class _CondonationScreenState extends ConsumerState<CondonationScreen> {
       case 'Lowest':
         sorted.sort((a, b) => a.percent.compareTo(b.percent));
       default:
-        // 'Roll No' — keep natural order.
+      // 'Roll No' — keep natural order.
     }
     return sorted;
   }

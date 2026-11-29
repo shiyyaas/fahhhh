@@ -46,6 +46,12 @@ const batchSchema = new mongoose.Schema({
     isActive: {
         type: Boolean,
         default: true
+    },
+
+    classTeacher: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Teacher",
+        default: null
     }
 
 }, {

@@ -8,12 +8,15 @@ const Batch = require("../models/Batch");
 const {
     createBatch,
     getBatches,
+    assignClassTeacher,
     promoteBatch
 } = require("../controllers/batchController");
 
 router.post("/", verifyToken, authorizeRoles("HOD"), createBatch);
 
 router.get("/", verifyToken, authorizeRoles("HOD", "TEACHER", "STUDENT"), getBatches);
+
+router.put("/:id/class-teacher", verifyToken, authorizeRoles("HOD"), requireHodDepartmentResource(Batch, "id", "batch"), assignClassTeacher);
 
 router.put("/:id/promote", verifyToken, authorizeRoles("HOD"), requireHodDepartmentResource(Batch, "id", "batch"), promoteBatch);
 

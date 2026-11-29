@@ -39,10 +39,7 @@ class TimeBadge extends StatelessWidget {
     }
 
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 8,
-        vertical: 4,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
 
       decoration: BoxDecoration(
         color: AppColors.surface.withValues(alpha: 0.1),
@@ -54,9 +51,7 @@ class TimeBadge extends StatelessWidget {
       ),
 
       child: Text(
-        isNow
-            ? 'Now'
-            : '${_formatTime(startTime)} - ${_formatTime(endTime)}',
+        isNow ? 'Now' : '${_formatTime(startTime)} - ${_formatTime(endTime)}',
 
         style: TextStyle(
           color: AppColors.surface.withValues(alpha: 0.45),

@@ -59,23 +59,12 @@ class _TimetableCardState extends State<TimetableCard> {
   @override
   Widget build(BuildContext context) {
     final card = Container(
-      margin: const EdgeInsets.symmetric(
-        horizontal: 20,
-        vertical: 6,
-      ),
-      padding: const EdgeInsets.only(
-        left: 12,
-        right: 12,
-        top: 11,
-        bottom: 10,
-      ),
+      margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+      padding: const EdgeInsets.only(left: 12, right: 12, top: 11, bottom: 10),
       decoration: BoxDecoration(
         color: AppColors.primary,
         borderRadius: BorderRadius.circular(17),
-        border: Border.all(
-          color: AppColors.outline,
-          width: 1,
-        ),
+        border: Border.all(color: AppColors.outline, width: 1),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -91,9 +80,7 @@ class _TimetableCardState extends State<TimetableCard> {
               if (widget.isStudent && widget.profileImage != null) ...[
                 CircleAvatar(
                   radius: 24,
-                  backgroundImage: AssetImage(
-                    widget.profileImage!,
-                  ),
+                  backgroundImage: AssetImage(widget.profileImage!),
                   onBackgroundImageError: (_, __) {},
                 ),
                 const SizedBox(width: 12),
@@ -149,9 +136,7 @@ class _TimetableCardState extends State<TimetableCard> {
                   ),
                   if (!widget.isFuture) ...[
                     const SizedBox(height: 5),
-                    StatusBadge(
-                      status: widget.status,
-                    ),
+                    StatusBadge(status: widget.status),
                   ],
                 ],
               ),
@@ -161,19 +146,13 @@ class _TimetableCardState extends State<TimetableCard> {
           // ----------------------------------------------------
           // Expanded Report Button
           // ----------------------------------------------------
-          if (_expanded) ...[
-            const SizedBox(height: 10),
-            const _ReportButton(),
-          ],
+          if (_expanded) ...[const SizedBox(height: 10), const _ReportButton()],
         ],
       ),
     );
 
     if (_canExpand || widget.onTap != null) {
-      return GestureDetector(
-        onTap: _handleTap,
-        child: card,
-      );
+      return GestureDetector(onTap: _handleTap, child: card);
     }
 
     return card;
@@ -189,9 +168,7 @@ class _ReportButton extends StatelessWidget {
       height: 34,
       decoration: BoxDecoration(
         color: AppColors.danger.withValues(alpha: 0.7),
-        borderRadius: BorderRadius.circular(
-          AppRadius.small,
-        ),
+        borderRadius: BorderRadius.circular(AppRadius.small),
       ),
       child: Center(
         child: Text(

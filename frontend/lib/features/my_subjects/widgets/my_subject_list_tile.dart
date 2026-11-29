@@ -13,11 +13,7 @@ class MySubjectListTile extends StatelessWidget {
   final MySubjectItem item;
   final VoidCallback? onTap;
 
-  const MySubjectListTile({
-    super.key,
-    required this.item,
-    this.onTap,
-  });
+  const MySubjectListTile({super.key, required this.item, this.onTap});
 
   @override
   Widget build(BuildContext context) {

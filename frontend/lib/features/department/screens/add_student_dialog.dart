@@ -40,7 +40,9 @@ class _AddStudentDialogState extends ConsumerState<AddStudentDialog> {
       try {
         final repo = ref.read(departmentRepositoryProvider);
         final batches = await repo.getClasses();
-        final batchId = batches.isNotEmpty ? (batches.first.id ?? 'batch_default') : 'batch_default';
+        final batchId = batches.isNotEmpty
+            ? (batches.first.id ?? 'batch_default')
+            : 'batch_default';
 
         await repo.createStudent(
           studentName: name,

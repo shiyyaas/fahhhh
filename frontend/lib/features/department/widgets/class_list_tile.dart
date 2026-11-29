@@ -13,11 +13,7 @@ class ClassListTile extends StatelessWidget {
   final DepartmentClass data;
   final VoidCallback? onTap;
 
-  const ClassListTile({
-    super.key,
-    required this.data,
-    this.onTap,
-  });
+  const ClassListTile({super.key, required this.data, this.onTap});
 
   @override
   Widget build(BuildContext context) {

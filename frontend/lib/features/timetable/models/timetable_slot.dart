@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import '../../home/widgets/status_badge.dart';
 
@@ -70,8 +69,7 @@ class TimetableSlot {
       roomNo: roomNo ?? this.roomNo,
       status: status ?? this.status,
       studentStatus: studentStatus ?? this.studentStatus,
-      studentAttendance:
-          studentAttendance ?? this.studentAttendance,
+      studentAttendance: studentAttendance ?? this.studentAttendance,
       subjectId: subjectId ?? this.subjectId,
       teacherId: teacherId ?? this.teacherId,
       batchId: batchId ?? this.batchId,

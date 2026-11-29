@@ -1,4 +1,3 @@
- 
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../home/widgets/status_badge.dart';
@@ -51,10 +50,7 @@ class TimetableNotifier extends _$TimetableNotifier {
     final repository = ref.read(timetableRepositoryProvider);
     final createdSlot = await repository.createTimetable(slot);
 
-    state = [
-      ...state.where((item) => item.id != createdSlot.id),
-      createdSlot,
-    ];
+    state = [...state.where((item) => item.id != createdSlot.id), createdSlot];
     _invalidateTimetableQueries();
     return createdSlot;
   }
@@ -62,7 +58,9 @@ class TimetableNotifier extends _$TimetableNotifier {
   /// Updates an existing MongoDB timetable entry and replaces local state.
   Future<TimetableSlot> saveSlot(TimetableSlot slot) async {
     if (slot.id.isEmpty) {
-      throw ArgumentError('Cannot update a timetable entry without a MongoDB ID.');
+      throw ArgumentError(
+        'Cannot update a timetable entry without a MongoDB ID.',
+      );
     }
 
     final repository = ref.read(timetableRepositoryProvider);
@@ -89,10 +87,7 @@ class TimetableNotifier extends _$TimetableNotifier {
     _invalidateTimetableQueries();
   }
 
-  void saveAttendance(
-    String slotId,
-    Map<String, AttendanceStatus> attendance,
-  ) {
+  void saveAttendance(String slotId, Map<String, AttendanceStatus> attendance) {
     state = [
       for (final slot in state)
         if (slot.id == slotId)
@@ -129,12 +124,12 @@ final allTimetableProvider = FutureProvider<List<TimetableSlot>>((ref) async {
 
 final batchTimetableProvider =
     FutureProvider.family<List<TimetableSlot>, String>((ref, batchId) async {
-  final repository = ref.watch(timetableRepositoryProvider);
-  return repository.getBatchTimetable(batchId);
-});
+      final repository = ref.watch(timetableRepositoryProvider);
+      return repository.getBatchTimetable(batchId);
+    });
 
 final teacherTimetableProvider =
     FutureProvider.family<List<TimetableSlot>, String>((ref, teacherId) async {
-  final repository = ref.watch(timetableRepositoryProvider);
-  return repository.getTeacherTimetable(teacherId);
-});
+      final repository = ref.watch(timetableRepositoryProvider);
+      return repository.getTeacherTimetable(teacherId);
+    });

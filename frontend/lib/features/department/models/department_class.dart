@@ -22,7 +22,9 @@ class DepartmentClass {
     return DepartmentClass(
       id: json['_id'] as String? ?? json['id'] as String?,
       name: json['batchName'] as String? ?? json['name'] as String? ?? '',
-      classTeacher: json['classTeacher'] as String? ?? 'Class Teacher',
+      classTeacher: json['classTeacher'] is Map
+          ? (json['classTeacher']['teacherName'] as String? ?? 'Class Teacher')
+          : (json['classTeacher'] as String? ?? 'Class Teacher'),
       attendancePercent: (json['attendancePercent'] as num?)?.toInt() ?? 85,
       currentSemester: json['currentSemester'] as int?,
       startYear: json['startYear'] as int?,

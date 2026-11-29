@@ -30,10 +30,7 @@ import 'package:fahhhh/core/widgets/app_screen_scaffold.dart';
 class TeacherProfileScreen extends ConsumerWidget {
   final DepartmentTeacher? teacher;
 
-  const TeacherProfileScreen({
-    super.key,
-    this.teacher,
-  });
+  const TeacherProfileScreen({super.key, this.teacher});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -42,28 +39,22 @@ class TeacherProfileScreen extends ConsumerWidget {
 
     if (selectedTeacher == null && user == null) {
       return const Scaffold(
-        body: Center(
-          child: Text('No teacher information found.'),
-        ),
+        body: Center(child: Text('No teacher information found.')),
       );
     }
 
-    final bool isHOD =
-        selectedTeacher == null && (user?.isHOD ?? false);
+    final bool isHOD = selectedTeacher == null && (user?.isHOD ?? false);
 
-    final String name =
-        selectedTeacher?.name ?? user!.name;
+    final String name = selectedTeacher?.name ?? user!.name;
 
-    final String? imageUrl =
-      selectedTeacher?.imageUrl ?? user?.imageUrl;
+    final String? imageUrl = selectedTeacher?.imageUrl ?? user?.imageUrl;
 
-    final String resolvedImageUrl =
-        ApiEndpoints.resolveUrl(imageUrl);
+    final String resolvedImageUrl = ApiEndpoints.resolveUrl(imageUrl);
 
     final String designation = selectedTeacher != null
         ? 'Faculty'
         : (user!.designation ??
-            (isHOD ? 'Head Of Department' : 'Assistant Professor'));
+              (isHOD ? 'Head Of Department' : 'Assistant Professor'));
 
     final String staffId =
         selectedTeacher?.employeeId ??
@@ -75,23 +66,22 @@ class TeacherProfileScreen extends ConsumerWidget {
         ? 'Department of Computer Science'
         : (user!.departmentId ?? 'Department of Computer Science');
 
-    final String email =
-        selectedTeacher?.email ?? user!.email;
+    final String email = selectedTeacher?.email ?? user!.email;
 
-    final String phone = selectedTeacher?.phoneNo ??
-        (user!.phone.isEmpty ? '—' : user.phone);
+    final String phone =
+        selectedTeacher?.phoneNo ?? (user!.phone.isEmpty ? '—' : user.phone);
 
     final String classText = selectedTeacher != null
         ? '—'
         : (user!.assignedClassId ?? user.className ?? 'S2 BCA');
 
     final String subjectsText = selectedTeacher != null
-    ? (selectedTeacher.subjects.isNotEmpty
-        ? selectedTeacher.subjects.join(', ')
-        : 'No subjects assigned')
-    : ((user!.activeSubjects?.isNotEmpty ?? false)
-        ? user.activeSubjects!.join(', ')
-        : 'No subjects assigned');
+        ? (selectedTeacher.subjects.isNotEmpty
+              ? selectedTeacher.subjects.join(', ')
+              : 'No subjects assigned')
+        : ((user!.activeSubjects?.isNotEmpty ?? false)
+              ? user.activeSubjects!.join(', ')
+              : 'No subjects assigned');
 
     return Scaffold(
       body: AppScreenScaffold(
@@ -106,7 +96,10 @@ class TeacherProfileScreen extends ConsumerWidget {
                 onBack: () {
                   if (context.mounted) context.pop();
                 },
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
               ),
 
               // Avatar + name block.
@@ -120,10 +113,7 @@ class TeacherProfileScreen extends ConsumerWidget {
                       height: 99,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        border: Border.all(
-                          color: AppColors.border,
-                          width: 1,
-                        ),
+                        border: Border.all(color: AppColors.border, width: 1),
                       ),
                       clipBehavior: Clip.antiAlias,
                       child: resolvedImageUrl.isNotEmpty
@@ -212,22 +202,42 @@ class TeacherProfileScreen extends ConsumerWidget {
                     const SizedBox(height: 20),
                     _InfoCard(
                       items: [
-                        _InfoItem(icon: Icons.mail_outline_rounded, label: 'Email', value: email),
-                        _InfoItem(icon: Icons.phone_outlined, label: 'Phone', value: phone),
-                        _InfoItem(icon: Icons.business_outlined, label: 'Department', value: department),
+                        _InfoItem(
+                          icon: Icons.mail_outline_rounded,
+                          label: 'Email',
+                          value: email,
+                        ),
+                        _InfoItem(
+                          icon: Icons.phone_outlined,
+                          label: 'Phone',
+                          value: phone,
+                        ),
+                        _InfoItem(
+                          icon: Icons.business_outlined,
+                          label: 'Department',
+                          value: department,
+                        ),
                       ],
                     ),
                     const SizedBox(height: 16),
                     _InfoCard(
                       items: [
-                        _InfoItem(icon: Icons.groups_outlined, label: 'Class', value: classText),
-                        _InfoItem(icon: Icons.book_outlined, label: 'Subjects', value: subjectsText),
+                        _InfoItem(
+                          icon: Icons.groups_outlined,
+                          label: 'Class',
+                          value: classText,
+                        ),
+                        _InfoItem(
+                          icon: Icons.book_outlined,
+                          label: 'Subjects',
+                          value: subjectsText,
+                        ),
                         _InfoItem(
                           icon: Icons.calendar_today_outlined,
                           label: 'Semester',
                           value: selectedTeacher == null
-                          ? (user!.semester ?? '—')
-                          : '—',
+                              ? (user!.semester ?? '—')
+                              : '—',
                         ),
                       ],
                     ),
@@ -250,11 +260,8 @@ Widget _buildInitialAvatar(String name) {
   final initials = parts.isEmpty || parts.first.isEmpty
       ? '?'
       : parts.length > 1
-          ? '${parts.first[0]}${parts[1][0]}'.toUpperCase()
-          : parts.first.substring(
-              0,
-              parts.first.length >= 2 ? 2 : 1,
-            ).toUpperCase();
+      ? '${parts.first[0]}${parts[1][0]}'.toUpperCase()
+      : parts.first.substring(0, parts.first.length >= 2 ? 2 : 1).toUpperCase();
 
   final colors = [
     Color(0xFFE3EAFE),
@@ -326,11 +333,13 @@ class _InfoCard extends StatelessWidget {
           return Column(
             children: [
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 16,
+                ),
                 child: _InfoRow(item: item),
               ),
-              if (!isLast)
-                const Divider(height: 1, color: Color(0xFFF3F4F6)),
+              if (!isLast) const Divider(height: 1, color: Color(0xFFF3F4F6)),
             ],
           );
         }),
@@ -357,11 +366,7 @@ class _InfoRow extends StatelessWidget {
             borderRadius: BorderRadius.circular(10),
           ),
           alignment: Alignment.center,
-          child: Icon(
-            item.icon,
-            size: 20,
-            color: AppColors.textSecondary,
-          ),
+          child: Icon(item.icon, size: 20, color: AppColors.textSecondary),
         ),
         const SizedBox(width: 12),
         Expanded(

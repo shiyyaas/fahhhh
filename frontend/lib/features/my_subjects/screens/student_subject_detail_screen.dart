@@ -25,11 +25,13 @@ import 'package:fahhhh/features/my_subjects/models/student_subject_record.dart';
 class StudentSubjectDetailScreen extends ConsumerStatefulWidget {
   final String subjectName;
   final String teacherName;
+  final String? subjectId;
 
   const StudentSubjectDetailScreen({
     super.key,
     required this.subjectName,
     required this.teacherName,
+    this.subjectId,
   });
 
   @override
@@ -61,50 +63,138 @@ class _StudentSubjectDetailScreenState
   }
 
   static String _monthName(int m) {
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
     return months[(m - 1).clamp(0, 11)];
   }
 
   static String _weekdayName(int d) {
-    const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    const days = [
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+      'Saturday',
+      'Sunday',
+    ];
     return days[(d - 1).clamp(0, 6)];
+  }
+
+  bool _matchesSelectedSubject(dynamic item) {
+    if (item is! Map) return false;
+    final subject = item['subject'];
+    String itemSubId = '';
+    String itemSubName = '';
+    if (subject is Map) {
+      itemSubId = subject['_id']?.toString() ?? subject['id']?.toString() ?? '';
+      itemSubName =
+          subject['subjectName']?.toString() ??
+          subject['name']?.toString() ??
+          '';
+    } else if (subject != null) {
+      itemSubId = subject.toString();
+    }
+
+    final targetId = widget.subjectId?.trim() ?? '';
+    if (targetId.isNotEmpty && itemSubId.isNotEmpty) {
+      return itemSubId == targetId;
+    }
+    return itemSubName.trim().toLowerCase() ==
+        widget.subjectName.trim().toLowerCase();
+  }
+
+  int _computePercentage(List<StudentSubjectRecord> list) {
+    if (list.isEmpty) return 0;
+    final attended = list
+        .where((r) => r.status != StudentAttendanceStatus.absent)
+        .length;
+    return ((attended / list.length) * 100).round();
   }
 
   @override
   Widget build(BuildContext context) {
     final authUser = ref.watch(authProvider).user;
-    final studentId = authUser?.id ?? '';
+    final studentId =
+        authUser?.studentId ?? authUser?.profileId ?? authUser?.id ?? '';
     final historyAsync = ref.watch(studentAttendanceHistoryProvider(studentId));
 
-    final List<StudentSubjectRecord> allRecords = historyAsync.maybeWhen(
+    final List<({DateTime date, StudentSubjectRecord record})>
+    datedRecords = historyAsync.maybeWhen(
       data: (historyList) {
-        return historyList.map((item) {
+        return historyList.where(_matchesSelectedSubject).map((item) {
           final dateRaw = item['date']?.toString() ?? '';
           final statusStr = item['status']?.toString() ?? 'Present';
-          final parsedDate = DateTime.tryParse(dateRaw) ?? DateTime.now();
-          final formatted = '${_monthName(parsedDate.month)} ${parsedDate.day} | ${_weekdayName(parsedDate.weekday)}';
-          final status = statusStr.toLowerCase() == 'absent'
-              ? StudentAttendanceStatus.absent
-              : StudentAttendanceStatus.present;
-          return StudentSubjectRecord(dateStr: formatted, status: status);
+          final parsedDate = (DateTime.tryParse(dateRaw) ?? DateTime.now())
+              .toLocal();
+          final formatted =
+              '${_monthName(parsedDate.month)} ${parsedDate.day} | ${_weekdayName(parsedDate.weekday)}';
+          final status = switch (statusStr.trim().toLowerCase()) {
+            'absent' => StudentAttendanceStatus.absent,
+            'late' => StudentAttendanceStatus.late,
+            _ => StudentAttendanceStatus.present,
+          };
+          return (
+            date: parsedDate,
+            record: StudentSubjectRecord(dateStr: formatted, status: status),
+          );
         }).toList();
       },
-      orElse: () => <StudentSubjectRecord>[],
+      orElse: () => <({DateTime date, StudentSubjectRecord record})>[],
     );
 
+    final now = DateTime.now();
+    final weekCutoff = now.subtract(const Duration(days: 7));
+    final monthCutoff = now.subtract(const Duration(days: 30));
+
+    final weekPct = _computePercentage(
+      datedRecords
+          .where((e) => !e.date.isBefore(weekCutoff))
+          .map((e) => e.record)
+          .toList(),
+    );
+    final monthPct = _computePercentage(
+      datedRecords
+          .where((e) => !e.date.isBefore(monthCutoff))
+          .map((e) => e.record)
+          .toList(),
+    );
+    final allPct = _computePercentage(
+      datedRecords.map((e) => e.record).toList(),
+    );
+
+    final allRecords = datedRecords.map((e) => e.record).toList();
     final query = _query.trim().toLowerCase();
     final records = allRecords
-        .where((r) =>
-            query.isEmpty ||
-            r.dateStr.toLowerCase().contains(query) ||
-            r.status.name.toLowerCase().contains(query))
+        .where(
+          (r) =>
+              query.isEmpty ||
+              r.dateStr.toLowerCase().contains(query) ||
+              r.status.name.toLowerCase().contains(query),
+        )
         .toList();
 
     switch (_sortOption) {
       case 'Highest':
-        records.sort((a, b) => _statusWeight(b.status).compareTo(_statusWeight(a.status)));
+        records.sort(
+          (a, b) => _statusWeight(b.status).compareTo(_statusWeight(a.status)),
+        );
       case 'Lowest':
-        records.sort((a, b) => _statusWeight(a.status).compareTo(_statusWeight(b.status)));
+        records.sort(
+          (a, b) => _statusWeight(a.status).compareTo(_statusWeight(b.status)),
+        );
       default: // 'Roll No' / natural chronological order
         break;
     }
@@ -112,51 +202,70 @@ class _StudentSubjectDetailScreenState
     return Scaffold(
       body: AppScreenScaffold(
         child: SingleChildScrollView(
-            padding: const EdgeInsets.only(bottom: 40),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const SizedBox(height: 8),
-                AppBackHeader(
-                  title: widget.subjectName,
-                  subtitle: widget.teacherName,
-                  onBack: () => context.pop(),
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
+          padding: const EdgeInsets.only(bottom: 40),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: 8),
+              AppBackHeader(
+                title: widget.subjectName,
+                subtitle: widget.teacherName,
+                onBack: () => context.pop(),
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+              ),
+              const SizedBox(height: 14),
+              AttendanceChart(
+                key: ValueKey('chart_${allRecords.length}_$allPct'),
+                customAverages: {0: weekPct, 1: monthPct, 2: allPct},
+              ),
+              const SizedBox(height: 10),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 27),
+                child: Text(
+                  'Based on week , month & Overall',
+                  style: AppTextStyles.small.copyWith(fontSize: 15.7),
                 ),
-                const SizedBox(height: 14),
-                const AttendanceChart(),
-                const SizedBox(height: 10),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 27),
-                  child: Text(
-                    'Based on week , month & Overall',
-                    style: AppTextStyles.small.copyWith(fontSize: 15.7),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: AppSearchBar(
-                          controller: _searchController,
-                          onChanged: (val) => setState(() => _query = val),
-                        ),
+              ),
+              const SizedBox(height: 12),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: AppSearchBar(
+                        controller: _searchController,
+                        onChanged: (val) => setState(() => _query = val),
                       ),
-                      const SizedBox(width: 10),
-                      SortDropdown(
-                        value: _sortOption,
-                        onChanged: (val) => setState(() => _sortOption = val),
-                      ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(width: 10),
+                    SortDropdown(
+                      value: _sortOption,
+                      onChanged: (val) => setState(() => _sortOption = val),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 6),
+              ),
+              const SizedBox(height: 6),
+              if (historyAsync.isLoading)
+                const Padding(
+                  padding: EdgeInsets.only(top: 32),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (records.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 32),
+                  child: Center(
+                    child: Text(
+                      'No attendance records for ${widget.subjectName}.',
+                      style: AppTextStyles.small.copyWith(fontSize: 14),
+                    ),
+                  ),
+                )
+              else
                 for (final record in records)
                   StudentAttendanceHistoryTile(record: record),
-              ],
-            ),
+            ],
+          ),
         ),
       ),
     );

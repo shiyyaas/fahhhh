@@ -35,7 +35,9 @@ class _AddSubjectDialogState extends ConsumerState<AddSubjectDialog> {
         final repo = ref.read(departmentRepositoryProvider);
         await repo.createSubject(
           subjectName: name,
-          subjectCode: code.isNotEmpty ? code : 'SUB_${name.substring(0, 3).toUpperCase()}',
+          subjectCode: code.isNotEmpty
+              ? code
+              : 'SUB_${name.substring(0, 3).toUpperCase()}',
           semester: 2,
         );
         ref.invalidate(departmentSubjectsProvider);

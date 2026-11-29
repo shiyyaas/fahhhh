@@ -13,8 +13,8 @@ class NetworkAuthRepository implements AuthRepository {
   NetworkAuthRepository({
     required ApiClient apiClient,
     required SharedPreferences prefs,
-  })  : _apiClient = apiClient,
-        _prefs = prefs;
+  }) : _apiClient = apiClient,
+       _prefs = prefs;
 
   @override
   Future<CurrentUser> login(String email, String password) async {
@@ -31,10 +31,7 @@ class NetworkAuthRepository implements AuthRepository {
     try {
       final response = await _apiClient.post(
         ApiEndpoints.login,
-        data: {
-          'email': trimmedEmail,
-          'password': trimmedPassword,
-        },
+        data: {'email': trimmedEmail, 'password': trimmedPassword},
       );
 
       final data = response.data as Map<String, dynamic>;
@@ -65,16 +62,38 @@ class NetworkAuthRepository implements AuthRepository {
 
       final currentUser = CurrentUser(
         id: userMap['id'] as String? ?? userMap['_id'] as String?,
+        profileId: userMap['profileId'] as String?,
+        studentId: userMap['studentId'] as String?,
+        teacherId: userMap['teacherId'] as String?,
+        batchId: userMap['batchId'] as String?,
+        employeeId: userMap['employeeId'] as String?,
+        rollNumber:
+            userMap['registerNo'] as String? ??
+            userMap['rollNumber'] as String?,
+        isClassTeacher: userMap['isClassTeacher'] as bool? ?? false,
+        assignedClassId: userMap['assignedClassId'] as String?,
+        assignedClassName: userMap['assignedClassName'] as String?,
+        className:
+            userMap['assignedClassName'] as String? ??
+            userMap['className'] as String?,
         name: userMap['name'] as String? ?? 'User',
         email: userMap['email'] as String? ?? trimmedEmail,
         role: role,
         isHOD: isHOD,
-        departmentId: userMap['department'] as String? ?? 'Department of Computer Science',
-        designation: isHOD ? 'Head Of Department' : (role == UserRole.teacher ? 'Assistant Professor' : null),
+        departmentId:
+            userMap['department'] as String? ??
+            'Department of Computer Science',
+        designation: isHOD
+            ? 'Head Of Department'
+            : (role == UserRole.teacher ? 'Assistant Professor' : null),
         phone: userMap['phone'] as String? ?? '',
-        imageUrl: (userMap['avatar'] != null && (userMap['avatar'] as String).isNotEmpty)
+        imageUrl:
+            (userMap['avatar'] != null &&
+                (userMap['avatar'] as String).isNotEmpty)
             ? ApiEndpoints.resolveUrl(userMap['avatar'] as String)
-            : (role == UserRole.student ? 'assets/images/student.png' : 'assets/images/profile.png'),
+            : (role == UserRole.student
+                  ? 'assets/images/student.png'
+                  : 'assets/images/profile.png'),
       );
 
       return currentUser;
@@ -86,7 +105,9 @@ class NetworkAuthRepository implements AuthRepository {
       } else if (e.type == DioExceptionType.connectionTimeout ||
           e.type == DioExceptionType.receiveTimeout ||
           e.type == DioExceptionType.connectionError) {
-        throw Exception('Cannot connect to server at ${ApiEndpoints.baseUrl}. Ensure backend is running.');
+        throw Exception(
+          'Cannot connect to server at ${ApiEndpoints.baseUrl}. Ensure backend is running.',
+        );
       }
       throw Exception(e.message ?? 'Unknown connection error');
     } catch (e) {

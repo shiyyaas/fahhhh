@@ -6,11 +6,8 @@ import 'package:fahhhh/core/theme_data/app_colors.dart';
 import 'package:fahhhh/core/theme_data/app_text_styles.dart';
 import 'package:fahhhh/core/theme_data/app_radius.dart';
 
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../providers/department_provider.dart';
-import '../../attendance/providers/attendance_provider.dart';
-import '../models/department_student.dart';
-import '../models/department_subject.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart'; 
+import '../../attendance/providers/attendance_provider.dart'; 
 
 /// One student's attendance for the selected day.
 class StudentAttendance {
@@ -62,7 +59,11 @@ class _TeacherAttendanceHistoryScreenState
     super.dispose();
   }
 
-  void _toggleStatus(int studentIndex, List<StudentAttendance> attendanceData, String subject) {
+  void _toggleStatus(
+    int studentIndex,
+    List<StudentAttendance> attendanceData,
+    String subject,
+  ) {
     final student = attendanceData[studentIndex];
     final current = student.subjects[subject]!;
     student.subjects[subject] =
@@ -100,7 +101,9 @@ class _TeacherAttendanceHistoryScreenState
 
   @override
   Widget build(BuildContext context) {
-    final attendanceAsync = ref.watch(batchAttendanceHistoryProvider(widget.classId ?? 'default'));
+    final attendanceAsync = ref.watch(
+      batchAttendanceHistoryProvider(widget.classId ?? 'default'),
+    );
     final List<StudentAttendance> attendanceData = [];
 
     attendanceAsync.whenData((records) {
@@ -108,7 +111,8 @@ class _TeacherAttendanceHistoryScreenState
       // Assuming records is List<dynamic>
       for (final r in records) {
         if (r is Map) {
-          final studentName = r['student']?['studentName']?.toString() ?? 'Unknown';
+          final studentName =
+              r['student']?['studentName']?.toString() ?? 'Unknown';
           final rollNumber = r['student']?['registerNo']?.toString() ?? '';
           final subject = r['subject']?['subjectName']?.toString() ?? 'Unknown';
           final status = r['status']?.toString() ?? 'p'; // Simplified mapping
@@ -136,9 +140,13 @@ class _TeacherAttendanceHistoryScreenState
     ];
 
     if (_sort == 'sort_name_asc') {
-      indexes.sort((a, b) => attendanceData[a].name.compareTo(attendanceData[b].name));
+      indexes.sort(
+        (a, b) => attendanceData[a].name.compareTo(attendanceData[b].name),
+      );
     } else if (_sort == 'sort_name_desc') {
-      indexes.sort((a, b) => attendanceData[b].name.compareTo(attendanceData[a].name));
+      indexes.sort(
+        (a, b) => attendanceData[b].name.compareTo(attendanceData[a].name),
+      );
     }
 
     return Scaffold(
@@ -193,8 +201,9 @@ class _TeacherAttendanceHistoryScreenState
                         prefixIcon: const Icon(Icons.search, size: 18),
                         hintText: 'Search',
                         hintStyle: AppTextStyles.small,
-                        contentPadding:
-                            const EdgeInsets.symmetric(vertical: 10),
+                        contentPadding: const EdgeInsets.symmetric(
+                          vertical: 10,
+                        ),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(AppRadius.pill),
                           borderSide: BorderSide(
@@ -247,7 +256,8 @@ class _TeacherAttendanceHistoryScreenState
                               child: Text('Name (Z-A)'),
                             ),
                           ],
-                          onChanged: (val) => setState(() => _sort = val ?? 'sort_default'),
+                          onChanged: (val) =>
+                              setState(() => _sort = val ?? 'sort_default'),
                           style: AppTextStyles.body,
                         ),
                       ),
@@ -257,12 +267,17 @@ class _TeacherAttendanceHistoryScreenState
               ),
             ),
             attendanceAsync.when(
-              loading: () => const Expanded(child: Center(child: CircularProgressIndicator())),
-              error: (err, stack) => Expanded(child: Center(child: Text('Error: $err'))),
+              loading: () => const Expanded(
+                child: Center(child: CircularProgressIndicator()),
+              ),
+              error: (err, stack) =>
+                  Expanded(child: Center(child: Text('Error: $err'))),
               data: (_) => Expanded(
                 child: Container(
-                  margin:
-                      const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                  margin: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 8,
+                  ),
                   decoration: BoxDecoration(
                     color: AppColors.surface,
                     borderRadius: BorderRadius.circular(AppRadius.card),
@@ -274,22 +289,6 @@ class _TeacherAttendanceHistoryScreenState
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 12,
-                          ),
-                          child: Row(
-                            children: [
-                              _headerCell('NO', 44),
-                              _headerCell('NAME', 80),
-                              for (final s in _subjectNames)
-                                _headerCell(s, 68),
-                            ],
-                          ),
-                        ),
-                        const Divider(height: 1, color: AppColors.outline),
-                        for (final idx in indexes)
                           Padding(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 16,
@@ -297,48 +296,69 @@ class _TeacherAttendanceHistoryScreenState
                             ),
                             child: Row(
                               children: [
-                                SizedBox(
-                                  width: 44,
-                                  child: Text(
-                                    attendanceData[idx].rollNumber,
-                                    style: AppTextStyles.body.copyWith(
-                                      fontWeight: FontWeight.w500,
-                                      color: AppColors.textSecondary,
-                                    ),
-                                  ),
-                                ),
-                                SizedBox(
-                                  width: 80,
-                                  child: Text(
-                                    attendanceData[idx].name,
-                                    style: AppTextStyles.body.copyWith(
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
+                                _headerCell('NO', 44),
+                                _headerCell('NAME', 80),
                                 for (final s in _subjectNames)
-                                  SizedBox(
-                                    width: 68,
-                                    child: Center(
-                                      child: _StatusCell(
-                                        status:
-                                            attendanceData[idx].subjects[s] ?? 'p',
-                                        onTap: _isEditing
-                                            ? () => _toggleStatus(idx, attendanceData, s)
-                                            : null,
-                                      ),
-                                    ),
-                                  ),
+                                  _headerCell(s, 68),
                               ],
                             ),
                           ),
-                      ],
+                          const Divider(height: 1, color: AppColors.outline),
+                          for (final idx in indexes)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 12,
+                              ),
+                              child: Row(
+                                children: [
+                                  SizedBox(
+                                    width: 44,
+                                    child: Text(
+                                      attendanceData[idx].rollNumber,
+                                      style: AppTextStyles.body.copyWith(
+                                        fontWeight: FontWeight.w500,
+                                        color: AppColors.textSecondary,
+                                      ),
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: 80,
+                                    child: Text(
+                                      attendanceData[idx].name,
+                                      style: AppTextStyles.body.copyWith(
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  for (final s in _subjectNames)
+                                    SizedBox(
+                                      width: 68,
+                                      child: Center(
+                                        child: _StatusCell(
+                                          status:
+                                              attendanceData[idx].subjects[s] ??
+                                              'p',
+                                          onTap: _isEditing
+                                              ? () => _toggleStatus(
+                                                  idx,
+                                                  attendanceData,
+                                                  s,
+                                                )
+                                              : null,
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
             ),
           ],
         ),
@@ -429,17 +449,17 @@ class _StatusCell extends StatelessWidget {
   Widget build(BuildContext context) {
     final (Color bg, Color fg) = switch (status) {
       'p' => (
-          AppColors.secondary.withValues(alpha: 0.5),
-          const Color(0xFF1D71B8)
-        ),
+        AppColors.secondary.withValues(alpha: 0.5),
+        const Color(0xFF1D71B8),
+      ),
       'l' => (
-          AppColors.warning.withValues(alpha: 0.5),
-          const Color(0xFF79630B)
-        ),
+        AppColors.warning.withValues(alpha: 0.5),
+        const Color(0xFF79630B),
+      ),
       _ => (
-          const Color(0xFFFFDAD6).withValues(alpha: 0.5),
-          const Color(0xFF93000A)
-        ),
+        const Color(0xFFFFDAD6).withValues(alpha: 0.5),
+        const Color(0xFF93000A),
+      ),
     };
     final cell = Container(
       width: 32,

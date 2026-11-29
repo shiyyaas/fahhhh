@@ -297,3 +297,57 @@ exports.requireOwnStudentBatchOrHod = (paramName) =>
             });
         }
     };
+
+exports.requireClassTeacherOrHodLeaveScope = async (req, res, next) => {
+    if (req.user.role === "HOD") {
+        return exports.requireHodLeaveDepartment(req, res, next);
+    }
+    if (req.user.role !== "TEACHER") {
+        return respondForbidden(res);
+    }
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+        return res.status(400).json({
+            success: false,
+            message: "Invalid leave ID",
+        });
+    }
+    try {
+        const leave = await Leave.findById(req.params.id)
+            .select("applicantId applicantType");
+        if (!leave) {
+            return res.status(404).json({
+                success: false,
+                message: "Leave not found",
+            });
+        }
+        if (leave.applicantType !== "STUDENT") {
+            return respondForbidden(res);
+        }
+        const user = await User.findById(req.user.userId).select("email role");
+        if (!user || user.role !== "TEACHER") {
+            return respondForbidden(res);
+        }
+        const escapedEmail = user.email.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const teacher = await Teacher.findOne({
+            email: new RegExp(`^${escapedEmail}$`, "i")
+        }).select("_id");
+        if (!teacher) {
+            return respondForbidden(res);
+        }
+        const student = await Student.findById(leave.applicantId).select("batchId");
+        if (!student || !student.batchId) {
+            return respondForbidden(res);
+        }
+        const batch = await Batch.findById(student.batchId).select("classTeacher");
+        if (!batch || !batch.classTeacher ||
+            String(batch.classTeacher) !== String(teacher._id)) {
+            return respondForbidden(res);
+        }
+        return next();
+    } catch (error) {
+        return res.status(500).json({
+            success: false,
+            message: "Unable to verify leave ownership",
+        });
+    }
+};

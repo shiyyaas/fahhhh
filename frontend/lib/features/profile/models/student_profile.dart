@@ -1,4 +1,3 @@
-
 /// Student profile details shown when a student card is tapped.
 class StudentProfile {
   final String name;

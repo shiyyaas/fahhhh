@@ -16,7 +16,9 @@ part 'auth_provider.g.dart';
 
 // Maintain the existing global SharedPreferences provider
 final sharedPreferencesProvider = Provider<SharedPreferences>((ref) {
-  throw UnimplementedError("sharedPreferencesProvider must be overridden in main.dart");
+  throw UnimplementedError(
+    "sharedPreferencesProvider must be overridden in main.dart",
+  );
 });
 
 // Code generated AuthRepository provider
@@ -86,30 +88,25 @@ class AuthNotifier extends _$AuthNotifier {
 
       // Cache user session in SharedPreferences
       final prefs = ref.read(sharedPreferencesProvider);
-      await prefs.setString('cached_user_profile', jsonEncode(updatedUser.toJson()));
+      await prefs.setString(
+        'cached_user_profile',
+        jsonEncode(updatedUser.toJson()),
+      );
 
       // Optionally sync to backend if user id is available
-      final userId = updatedUser.id;
+      final userId = updatedUser.effectiveProfileId;
       if (userId != null && userId.isNotEmpty) {
         try {
           final apiClient = ref.read(apiClientProvider);
           if (updatedUser.role.name == 'student') {
             await apiClient.put(
               ApiEndpoints.student(userId),
-              data: {
-                'studentName': name,
-                'email': email,
-                'phoneNo': phone,
-              },
+              data: {'studentName': name, 'email': email, 'phoneNo': phone},
             );
           } else {
             await apiClient.put(
               ApiEndpoints.teacher(userId),
-              data: {
-                'teacherName': name,
-                'email': email,
-                'phoneNo': phone,
-              },
+              data: {'teacherName': name, 'email': email, 'phoneNo': phone},
             );
           }
         } catch (_) {
@@ -121,7 +118,6 @@ class AuthNotifier extends _$AuthNotifier {
     }
   }
 
-  
   Future<String?> uploadAvatar(XFile imageFile) async {
     final currentState = state;
 
@@ -135,10 +131,7 @@ class AuthNotifier extends _$AuthNotifier {
       final bytes = await imageFile.readAsBytes();
 
       final formData = FormData.fromMap({
-        'avatar': MultipartFile.fromBytes(
-          bytes,
-          filename: imageFile.name,
-        ),
+        'avatar': MultipartFile.fromBytes(bytes, filename: imageFile.name),
         'userId': user.id ?? '',
         'email': user.email,
         'role': user.role.name,
@@ -152,9 +145,11 @@ class AuthNotifier extends _$AuthNotifier {
       final data = response.data;
 
       if (data is! Map || data['success'] != true) {
-        throw Exception(data is Map
-            ? data['message'] ?? 'Avatar upload failed'
-            : 'Invalid server response');
+        throw Exception(
+          data is Map
+              ? data['message'] ?? 'Avatar upload failed'
+              : 'Invalid server response',
+        );
       }
 
       // Support both backend response formats.
@@ -172,9 +167,7 @@ class AuthNotifier extends _$AuthNotifier {
       // Cloudinary already returns an absolute URL.
       final fullAvatarUrl = ApiEndpoints.resolveUrl(avatarUrl);
 
-      final updatedUser = user.copyWith(
-        imageUrl: fullAvatarUrl,
-      );
+      final updatedUser = user.copyWith(imageUrl: fullAvatarUrl);
 
       // Update local cache.
       final prefs = ref.read(sharedPreferencesProvider);
@@ -192,7 +185,6 @@ class AuthNotifier extends _$AuthNotifier {
       throw Exception('Profile photo upload failed: $e');
     }
   }
-
 }
 
 // Keep a backward-compatible authProvider so existing files don't break

@@ -24,10 +24,12 @@ class SubjectClassListsScreen extends ConsumerStatefulWidget {
   const SubjectClassListsScreen({super.key, required this.subjectName});
 
   @override
-  ConsumerState<SubjectClassListsScreen> createState() => _SubjectClassListsScreenState();
+  ConsumerState<SubjectClassListsScreen> createState() =>
+      _SubjectClassListsScreenState();
 }
 
-class _SubjectClassListsScreenState extends ConsumerState<SubjectClassListsScreen> {
+class _SubjectClassListsScreenState
+    extends ConsumerState<SubjectClassListsScreen> {
   final TextEditingController _searchController = TextEditingController();
   String _query = '';
   String _sortOption = 'Roll No';
@@ -43,17 +45,23 @@ class _SubjectClassListsScreenState extends ConsumerState<SubjectClassListsScree
     final rawClasses = ref.watch(departmentClassesProvider).value ?? [];
     final query = _query.trim().toLowerCase();
     final classes = rawClasses
-        .where((c) =>
-            query.isEmpty ||
-            c.name.toLowerCase().contains(query) ||
-            c.classTeacher.toLowerCase().contains(query))
+        .where(
+          (c) =>
+              query.isEmpty ||
+              c.name.toLowerCase().contains(query) ||
+              c.classTeacher.toLowerCase().contains(query),
+        )
         .toList();
 
     switch (_sortOption) {
       case 'Highest':
-        classes.sort((a, b) => b.attendancePercent.compareTo(a.attendancePercent));
+        classes.sort(
+          (a, b) => b.attendancePercent.compareTo(a.attendancePercent),
+        );
       case 'Lowest':
-        classes.sort((a, b) => a.attendancePercent.compareTo(b.attendancePercent));
+        classes.sort(
+          (a, b) => a.attendancePercent.compareTo(b.attendancePercent),
+        );
       default: // 'Roll No'
         classes.sort((a, b) => a.name.compareTo(b.name));
     }
@@ -61,60 +69,60 @@ class _SubjectClassListsScreenState extends ConsumerState<SubjectClassListsScree
     return Scaffold(
       body: AppScreenScaffold(
         child: SingleChildScrollView(
-            padding: const EdgeInsets.only(bottom: 40),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const SizedBox(height: 8),
-                AppBackHeader(
-                  title: 'Class lists',
-                  subtitle: 'Choose the class',
-                  onBack: () => context.pop(),
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
+          padding: const EdgeInsets.only(bottom: 40),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: 8),
+              AppBackHeader(
+                title: 'Class lists',
+                subtitle: 'Choose the class',
+                onBack: () => context.pop(),
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+              ),
+              const SizedBox(height: 14),
+              const AttendanceChart(),
+              const SizedBox(height: 12),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 34),
+                child: Text(
+                  'Based on week , month & Overall',
+                  style: AppTextStyles.small.copyWith(fontSize: 15.7),
                 ),
-                const SizedBox(height: 14),
-                const AttendanceChart(),
-                const SizedBox(height: 12),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 34),
-                  child: Text(
-                    'Based on week , month & Overall',
-                    style: AppTextStyles.small.copyWith(fontSize: 15.7),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: AppSearchBar(
-                          controller: _searchController,
-                          onChanged: (val) => setState(() => _query = val),
-                        ),
+              ),
+              const SizedBox(height: 12),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: AppSearchBar(
+                        controller: _searchController,
+                        onChanged: (val) => setState(() => _query = val),
                       ),
-                      const SizedBox(width: 10),
-                      SortDropdown(
-                        value: _sortOption,
-                        onChanged: (val) => setState(() => _sortOption = val),
-                      ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(width: 10),
+                    SortDropdown(
+                      value: _sortOption,
+                      onChanged: (val) => setState(() => _sortOption = val),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 6),
-                for (final classData in classes)
-                  ClassListTile(
-                    data: classData,
-                    onTap: () {
-                      if (!context.mounted) return;
-                      context.push(
-                        '/subject-details/${Uri.encodeComponent(widget.subjectName)}/'
-                        '${Uri.encodeComponent(classData.name)}',
-                      );
-                    },
-                  ),
-              ],
-            ),
+              ),
+              const SizedBox(height: 6),
+              for (final classData in classes)
+                ClassListTile(
+                  data: classData,
+                  onTap: () {
+                    if (!context.mounted) return;
+                    context.push(
+                      '/subject-details/${Uri.encodeComponent(widget.subjectName)}/'
+                      '${Uri.encodeComponent(classData.name)}',
+                    );
+                  },
+                ),
+            ],
+          ),
         ),
       ),
     );

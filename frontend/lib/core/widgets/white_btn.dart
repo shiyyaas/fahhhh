@@ -62,7 +62,8 @@ class WhiteBtn extends StatelessWidget {
       pressedTextColor: pressedTextColor,
       borderRadius: borderRadius,
       iconSize: iconSize,
-      padding: padding ?? const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+      padding:
+          padding ?? const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
       boxShadow: boxShadow,
       mainAxisAlignment: mainAxisAlignment,
     );

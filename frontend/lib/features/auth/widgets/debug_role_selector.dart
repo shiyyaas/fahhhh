@@ -3,10 +3,7 @@ import 'package:flutter/material.dart';
 class DebugRoleSelector extends StatelessWidget {
   final Function(String email, String password) onSelect;
 
-  const DebugRoleSelector({
-    super.key,
-    required this.onSelect,
-  });
+  const DebugRoleSelector({super.key, required this.onSelect});
 
   @override
   Widget build(BuildContext context) {

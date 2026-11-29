@@ -15,10 +15,7 @@ import 'package:fahhhh/features/auth/models/user_role.dart';
 class MainScreen extends ConsumerWidget {
   final StatefulNavigationShell navigationShell;
 
-  const MainScreen({
-    super.key,
-    required this.navigationShell,
-  });
+  const MainScreen({super.key, required this.navigationShell});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -29,11 +26,7 @@ class MainScreen extends ConsumerWidget {
 
     if (auth.role == UserRole.student) {
       items.addAll([
-        const NavItem(
-          icon: Icons.home_outlined,
-          label: 'Home',
-          branchIndex: 0,
-        ),
+        const NavItem(icon: Icons.home_outlined, label: 'Home', branchIndex: 0),
         const NavItem(
           icon: Icons.menu_book_outlined,
           label: 'Subjects',
@@ -47,11 +40,7 @@ class MainScreen extends ConsumerWidget {
       ]);
     } else if (auth.role == UserRole.teacher) {
       items.add(
-        const NavItem(
-          icon: Icons.home_outlined,
-          label: 'Home',
-          branchIndex: 0,
-        ),
+        const NavItem(icon: Icons.home_outlined, label: 'Home', branchIndex: 0),
       );
 
       if (user?.isHOD ?? false) {
@@ -90,9 +79,7 @@ class MainScreen extends ConsumerWidget {
 
     if (items.isEmpty) {
       return const Scaffold(
-        body: Center(
-          child: Text("No navigation items found"),
-        ),
+        body: Center(child: Text("No navigation items found")),
       );
     }
 

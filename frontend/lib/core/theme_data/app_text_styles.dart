@@ -10,14 +10,10 @@ class AppTextStyles {
   );
 
   // Inter — general UI, metadata, dense data
-  static final TextStyle body = GoogleFonts.inter(
-    color: AppColors.headingText,
-  );
+  static final TextStyle body = GoogleFonts.inter(color: AppColors.headingText);
 
   // Inter — supporting / secondary text
-  static final TextStyle small = GoogleFonts.inter(
-    color: AppColors.smallText,
-  );
+  static final TextStyle small = GoogleFonts.inter(color: AppColors.smallText);
 
   // Itim — decorative content only; do not use for attendance or navigation data
   static final TextStyle decorative = GoogleFonts.itim(

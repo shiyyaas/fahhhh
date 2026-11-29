@@ -72,9 +72,9 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     } catch (e) {
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Unable to select image: $e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Unable to select image: $e')));
     }
   }
 
@@ -99,11 +99,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
             backgroundColor: Colors.grey.shade300,
             backgroundImage: provider,
             child: provider == null
-                ? const Icon(
-                    Icons.person,
-                    size: 60,
-                    color: Colors.white,
-                  )
+                ? const Icon(Icons.person, size: 60, color: Colors.white)
                 : null,
           ),
           Container(
@@ -112,11 +108,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
               shape: BoxShape.circle,
             ),
             padding: const EdgeInsets.all(6),
-            child: const Icon(
-              Icons.camera_alt,
-              size: 18,
-              color: Colors.white,
-            ),
+            child: const Icon(Icons.camera_alt, size: 18, color: Colors.white),
           ),
         ],
       ),
@@ -129,9 +121,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
 
     if (user == null) {
       return const Scaffold(
-        body: Center(
-          child: Text('No authenticated user session found.'),
-        ),
+        body: Center(child: Text('No authenticated user session found.')),
       );
     }
 
@@ -154,133 +144,136 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                Center(
-                  child: Column(
-                    children: [
-                      _buildAvatar(user.imageUrl),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Tap to change photo',
-                        style: AppTextStyles.small.copyWith(
-                          fontSize: 12,
-                          color: AppColors.textSecondary,
+                      Center(
+                        child: Column(
+                          children: [
+                            _buildAvatar(user.imageUrl),
+                            const SizedBox(height: 8),
+                            Text(
+                              'Tap to change photo',
+                              style: AppTextStyles.small.copyWith(
+                                fontSize: 12,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Modify your core credentials below',
+                              style: AppTextStyles.small.copyWith(
+                                fontSize: 14,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Modify your core credentials below',
-                        style: AppTextStyles.small.copyWith(
-                          fontSize: 14,
-                          color: AppColors.textSecondary,
-                        ),
+                      const SizedBox(height: 30),
+
+                      // NAME FIELD
+                      _buildLabel('Full Name'),
+                      const SizedBox(height: 6),
+                      _buildTextFormField(
+                        controller: _nameController,
+                        hintText: 'Enter your name',
+                        validator: (value) {
+                          if (value == null || value.trim().isEmpty) {
+                            return 'Name cannot be empty';
+                          }
+                          if (value.trim().length < 2) {
+                            return 'Please enter a valid name';
+                          }
+                          return null;
+                        },
                       ),
+                      const SizedBox(height: 20),
+
+                      // EMAIL FIELD
+                      _buildLabel('Email Address'),
+                      const SizedBox(height: 6),
+                      _buildTextFormField(
+                        controller: _emailController,
+                        hintText: 'Enter your email address',
+                        keyboardType: TextInputType.emailAddress,
+                        validator: (value) {
+                          if (value == null || value.trim().isEmpty) {
+                            return 'Email address cannot be empty';
+                          }
+                          final trimmed = value.trim();
+                          if (!trimmed.contains('@') ||
+                              !trimmed.contains('.')) {
+                            return 'Please enter a valid email address';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 20),
+
+                      // PHONE FIELD
+                      _buildLabel('Phone Number'),
+                      const SizedBox(height: 6),
+                      _buildTextFormField(
+                        controller: _phoneController,
+                        hintText: 'Enter your phone number',
+                        keyboardType: TextInputType.phone,
+                        validator: (value) {
+                          if (value == null || value.trim().isEmpty) {
+                            return 'Phone number cannot be empty';
+                          }
+                          final trimmed = value.trim();
+                          if (trimmed.length < 8) {
+                            return 'Please enter a valid phone number';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 40),
+
+                      // SAVE BUTTON
+                      if (_isUploading)
+                        const Center(child: CircularProgressIndicator())
+                      else
+                        BlueBtn(
+                          text: "Save Changes",
+                          onPressed: () async {
+                            if (_formKey.currentState!.validate()) {
+                              setState(() => _isUploading = true);
+                              try {
+                                // Upload avatar first if user picked a new image
+                                if (_pickedImage != null) {
+                                  await ref
+                                      .read(authNotifierProvider.notifier)
+                                      .uploadAvatar(_pickedImage!);
+                                }
+                                // Then update text fields
+                                await ref
+                                    .read(authNotifierProvider.notifier)
+                                    .updateProfile(
+                                      name: _nameController.text.trim(),
+                                      email: _emailController.text.trim(),
+                                      phone: _phoneController.text.trim(),
+                                    );
+                              } finally {
+                                if (mounted) {
+                                  setState(() => _isUploading = false);
+                                }
+                              }
+                              if (!context.mounted) return;
+                              context.pop();
+                            }
+                          },
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 18,
+                            vertical: 14,
+                          ),
+                          mainAxisAlignment: MainAxisAlignment.center,
+                        ),
+                      const SizedBox(height: 20),
                     ],
                   ),
                 ),
-                const SizedBox(height: 30),
-
-                // NAME FIELD
-                _buildLabel('Full Name'),
-                const SizedBox(height: 6),
-                _buildTextFormField(
-                  controller: _nameController,
-                  hintText: 'Enter your name',
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return 'Name cannot be empty';
-                    }
-                    if (value.trim().length < 2) {
-                      return 'Please enter a valid name';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 20),
-
-                // EMAIL FIELD
-                _buildLabel('Email Address'),
-                const SizedBox(height: 6),
-                _buildTextFormField(
-                  controller: _emailController,
-                  hintText: 'Enter your email address',
-                  keyboardType: TextInputType.emailAddress,
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return 'Email address cannot be empty';
-                    }
-                    final trimmed = value.trim();
-                    if (!trimmed.contains('@') || !trimmed.contains('.')) {
-                      return 'Please enter a valid email address';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 20),
-
-                // PHONE FIELD
-                _buildLabel('Phone Number'),
-                const SizedBox(height: 6),
-                _buildTextFormField(
-                  controller: _phoneController,
-                  hintText: 'Enter your phone number',
-                  keyboardType: TextInputType.phone,
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return 'Phone number cannot be empty';
-                    }
-                    final trimmed = value.trim();
-                    if (trimmed.length < 8) {
-                      return 'Please enter a valid phone number';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 40),
-
-                // SAVE BUTTON
-                if (_isUploading)
-                  const Center(child: CircularProgressIndicator())
-                else
-                  BlueBtn(
-                    text: "Save Changes",
-                    onPressed: () async {
-                      if (_formKey.currentState!.validate()) {
-                        setState(() => _isUploading = true);
-                        try {
-                          // Upload avatar first if user picked a new image
-                          if (_pickedImage != null) {
-                            await ref
-                                .read(authNotifierProvider.notifier)
-                                .uploadAvatar(_pickedImage!);
-                          }
-                          // Then update text fields
-                          await ref
-                              .read(authNotifierProvider.notifier)
-                              .updateProfile(
-                                name: _nameController.text.trim(),
-                                email: _emailController.text.trim(),
-                                phone: _phoneController.text.trim(),
-                              );
-                        } finally {
-                          if (mounted) setState(() => _isUploading = false);
-                        }
-                        if (!context.mounted) return;
-                        context.pop();
-                      }
-                    },
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 18,
-                      vertical: 14,
-                    ),
-                    mainAxisAlignment: MainAxisAlignment.center,
-                  ),
-                const SizedBox(height: 20),
-                      ],
-                    ),
-                  ),
-                ),
               ),
+            ),
           ],
         ),
       ),
@@ -329,24 +322,15 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.pill),
-          borderSide: const BorderSide(
-            color: AppColors.border,
-            width: 1,
-          ),
+          borderSide: const BorderSide(color: AppColors.border, width: 1),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.pill),
-          borderSide: const BorderSide(
-            color: AppColors.danger,
-            width: 2,
-          ),
+          borderSide: const BorderSide(color: AppColors.danger, width: 2),
         ),
         focusedErrorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.pill),
-          borderSide: const BorderSide(
-            color: AppColors.danger,
-            width: 2,
-          ),
+          borderSide: const BorderSide(color: AppColors.danger, width: 2),
         ),
       ),
     );

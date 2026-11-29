@@ -82,24 +82,15 @@ class InputField extends StatelessWidget {
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(AppRadius.pill),
-              borderSide: const BorderSide(
-                color: AppColors.border,
-                width: 1,
-              ),
+              borderSide: const BorderSide(color: AppColors.border, width: 1),
             ),
             errorBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(AppRadius.pill),
-              borderSide: const BorderSide(
-                color: AppColors.danger,
-                width: 2,
-              ),
+              borderSide: const BorderSide(color: AppColors.danger, width: 2),
             ),
             focusedErrorBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(AppRadius.pill),
-              borderSide: const BorderSide(
-                color: AppColors.danger,
-                width: 2,
-              ),
+              borderSide: const BorderSide(color: AppColors.danger, width: 2),
             ),
             disabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(AppRadius.pill),

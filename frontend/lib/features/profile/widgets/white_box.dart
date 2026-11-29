@@ -5,9 +5,7 @@ import 'package:fahhhh/core/theme_data/app_colors.dart';
 import 'package:fahhhh/core/theme_data/app_radius.dart';
 import 'package:fahhhh/core/theme_data/app_text_styles.dart';
 
-
 class WhiteBox extends StatelessWidget {
-
   final IconData icon;
   final String title;
 
@@ -20,7 +18,6 @@ class WhiteBox extends StatelessWidget {
   final ValueChanged<bool>? onSwitchChanged;
 
   const WhiteBox({
-
     super.key,
 
     required this.icon,
@@ -33,20 +30,15 @@ class WhiteBox extends StatelessWidget {
 
     this.onTap,
     this.onSwitchChanged,
-
   });
 
   @override
   Widget build(BuildContext context) {
-
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(AppRadius.medium),
       child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: 18,
-          vertical: 20,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
         child: Row(
           children: [
             Container(
@@ -55,11 +47,7 @@ class WhiteBox extends StatelessWidget {
                 color: AppColors.uploadSurface,
                 borderRadius: BorderRadius.circular(AppRadius.small),
               ),
-              child: Icon(
-                icon,
-                size: 24,
-                color: AppColors.primary,
-              ),
+              child: Icon(icon, size: 24, color: AppColors.primary),
             ),
 
             const SizedBox(width: 16),
@@ -74,10 +62,7 @@ class WhiteBox extends StatelessWidget {
               ),
             ),
             if (showArrow)
-              Icon(
-                Icons.chevron_right,
-                color: AppColors.textSecondary,
-              ),
+              Icon(Icons.chevron_right, color: AppColors.textSecondary),
             if (showSwitch)
               Switch(
                 value: switchValue,
@@ -87,13 +72,8 @@ class WhiteBox extends StatelessWidget {
                 inactiveTrackColor: AppColors.outline.withValues(alpha: 0.4),
               ),
           ],
-
         ),
-
       ),
-
     );
-
   }
-
 }

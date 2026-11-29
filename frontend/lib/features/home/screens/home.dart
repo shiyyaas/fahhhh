@@ -23,7 +23,13 @@ class Home extends ConsumerWidget {
   bool _isPeriodNow(TimeOfDay start, TimeOfDay end, bool isToday) {
     if (!isToday) return false;
     final now = DateTime.now();
-    final startDt = DateTime(now.year, now.month, now.day, start.hour, start.minute);
+    final startDt = DateTime(
+      now.year,
+      now.month,
+      now.day,
+      start.hour,
+      start.minute,
+    );
     final endDt = DateTime(now.year, now.month, now.day, end.hour, end.minute);
     return now.isAfter(startDt) && now.isBefore(endDt);
   }
@@ -39,13 +45,18 @@ class Home extends ConsumerWidget {
 
     final today = DateTime.now();
     final todayZero = DateTime(today.year, today.month, today.day);
-    final selectedZero = DateTime(selectedDate.year, selectedDate.month, selectedDate.day);
+    final selectedZero = DateTime(
+      selectedDate.year,
+      selectedDate.month,
+      selectedDate.day,
+    );
 
     final bool isToday = selectedZero.isAtSameMomentAs(todayZero);
     final bool isFuture = selectedZero.isAfter(todayZero);
 
     // Saturday or Sunday holiday check
-    final bool isWeekend = selectedDate.weekday == 6 || selectedDate.weekday == 7;
+    final bool isWeekend =
+        selectedDate.weekday == 6 || selectedDate.weekday == 7;
 
     // ── Resolve real timetable from backend based on role ──────────────────
     List<TimetableSlot> timetable = [];
@@ -81,7 +92,9 @@ class Home extends ConsumerWidget {
     }
 
     // Filter slots by weekday
-    final filteredByDay = timetable.where((slot) => slot.dayOfWeek == selectedDate.weekday).toList();
+    final filteredByDay = timetable
+        .where((slot) => slot.dayOfWeek == selectedDate.weekday)
+        .toList();
 
     // Profile specific filtering
     final List<TimetableSlot> displaySlots;
@@ -142,88 +155,98 @@ class Home extends ConsumerWidget {
     return Scaffold(
       body: AppScreenScaffold(
         child: Column(
-            children: [
-              const HeaderSection(),
-              WeekCalendar(
-                selectedDate: selectedDate,
-                onDateSelected: (date) {
-                  ref.read(selectedDateProvider.notifier).selectDate(date);
-                },
-              ),
-              const SizedBox(height: 12),
-              DateBtn(selectedDate: selectedDate),
-              Expanded(
-                child: isWeekend
-                    ? Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.weekend_rounded,
-                              size: 64,
-                              color: Colors.grey.shade400,
+          children: [
+            const HeaderSection(),
+            WeekCalendar(
+              selectedDate: selectedDate,
+              onDateSelected: (date) {
+                ref.read(selectedDateProvider.notifier).selectDate(date);
+              },
+            ),
+            const SizedBox(height: 12),
+            DateBtn(selectedDate: selectedDate),
+            Expanded(
+              child: isWeekend
+                  ? Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.weekend_rounded,
+                            size: 64,
+                            color: Colors.grey.shade400,
+                          ),
+                          const SizedBox(height: 16),
+                          Text(
+                            'No Class',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.grey.shade600,
                             ),
-                            const SizedBox(height: 16),
-                            Text(
-                              'No Class',
-                              style: TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.grey.shade600,
-                              ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Enjoy your weekend!',
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: Colors.grey.shade500,
                             ),
-                            const SizedBox(height: 8),
-                            Text(
-                              'Enjoy your weekend!',
-                              style: TextStyle(
-                                fontSize: 14,
-                                color: Colors.grey.shade500,
-                              ),
-                            ),
-                          ],
-                        ),
-                      )
-                    : isLoadingTimetable
-                        ? const Center(child: CircularProgressIndicator())
-                        : displaySlots.isEmpty
-                            ? Center(
-                                child: Text(
-                                  'No scheduled periods found for this day.',
-                                  style: TextStyle(color: Colors.grey.shade500),
-                                ),
-                              )
-                            : ListView.builder(
-                                padding: const EdgeInsets.symmetric(vertical: 8),
-                                itemCount: displaySlots.length,
-                                itemBuilder: (context, index) {
-                                  final slot = displaySlots[index];
-                                  final isNow = _isPeriodNow(slot.startTime, slot.endTime, isToday);
+                          ),
+                        ],
+                      ),
+                    )
+                  : isLoadingTimetable
+                  ? const Center(child: CircularProgressIndicator())
+                  : displaySlots.isEmpty
+                  ? Center(
+                      child: Text(
+                        'No scheduled periods found for this day.',
+                        style: TextStyle(color: Colors.grey.shade500),
+                      ),
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      itemCount: displaySlots.length,
+                      itemBuilder: (context, index) {
+                        final slot = displaySlots[index];
+                        final isNow = _isPeriodNow(
+                          slot.startTime,
+                          slot.endTime,
+                          isToday,
+                        );
 
-                                  return TimetableCard(
-                                    subjectName: slot.subjectName,
-                                    secondaryText: isStudent ? slot.teacherName : slot.classId,
-                                    status: isStudent ? slot.studentStatus : slot.status,
-                                    startTime: slot.startTime,
-                                    endTime: slot.endTime,
-                                    profileImage: isStudent ? "assets/images/student.png" : null,
-                                    isStudent: isStudent,
-                                    isToday: isToday,
-                                    isFuture: isFuture,
-                                    onTap: isStudent
-                                        ? null
-                                        : () {
-                                            if (!context.mounted) return;
-                                            if (isNow) {
-                                              context.push('/attendance-taking/${slot.id}');
-                                            } else {
-                                              context.push('/attendance-view/${slot.id}');
-                                            }
-                                          },
-                                  );
+                        return TimetableCard(
+                          subjectName: slot.subjectName,
+                          secondaryText: isStudent
+                              ? slot.teacherName
+                              : slot.classId,
+                          status: isStudent ? slot.studentStatus : slot.status,
+                          startTime: slot.startTime,
+                          endTime: slot.endTime,
+                          profileImage: isStudent
+                              ? "assets/images/student.png"
+                              : null,
+                          isStudent: isStudent,
+                          isToday: isToday,
+                          isFuture: isFuture,
+                          onTap: isStudent
+                              ? null
+                              : () {
+                                  if (!context.mounted) return;
+                                  if (isNow) {
+                                    context.push(
+                                      '/attendance-taking/${slot.id}',
+                                    );
+                                  } else {
+                                    context.push('/attendance-view/${slot.id}');
+                                  }
                                 },
-                              ),
-              ),
-            ],
+                        );
+                      },
+                    ),
+            ),
+          ],
         ),
       ),
     );

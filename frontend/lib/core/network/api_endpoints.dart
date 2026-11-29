@@ -7,7 +7,7 @@ class ApiEndpoints {
   static String get serverBaseUrl {
     if (kIsWeb) return 'http://localhost:5000';
     try {
-      if (Platform.isAndroid) return 'http://10.0.2.2:5000';
+      if (Platform.isAndroid) return 'http://10.193.30.133:5000';
     } catch (_) {
       // In web or environments where dart:io Platform is unavailable
     }
@@ -34,6 +34,7 @@ class ApiEndpoints {
   // Batches
   static const String batches = '/batches';
   static String promoteBatch(String id) => '/batches/$id/promote';
+  static String assignClassTeacher(String id) => '/batches/$id/class-teacher';
 
   // Teachers
   static const String teachers = '/teachers';
@@ -52,13 +53,13 @@ class ApiEndpoints {
   static String department(String id) => '/departments/$id';
 
   // Timetable
-     
+
   static const String timetable = '/timetable';
-  static String batchTimetable(String id) =>'/timetable/batch/$id';
-  static String teacherTimetable(String id) =>'/timetable/teacher/$id';
+  static String batchTimetable(String id) => '/timetable/batch/$id';
+  static String teacherTimetable(String id) => '/timetable/teacher/$id';
   static String createTimetable = '/timetable';
-  static String updateTimetable(String id) =>'/timetable/$id';
-  static String deleteTimetable(String id) =>'/timetable/$id';
+  static String updateTimetable(String id) => '/timetable/$id';
+  static String deleteTimetable(String id) => '/timetable/$id';
 
   // Attendance
   static const String markAttendance = '/attendance/mark';
@@ -75,7 +76,8 @@ class ApiEndpoints {
   static String subjectReportPdf(String id) => '/reports/subject/$id/pdf';
   static String studentReportPdf(String id) => '/reports/student/$id/pdf';
   static String batchMonthlyPdf(String id) => '/reports/batch/$id/monthly-pdf';
-  static String batchMonthlyPreview(String id) => '/reports/batch/$id/monthly-preview';
+  static String batchMonthlyPreview(String id) =>
+      '/reports/batch/$id/monthly-preview';
 
   // Leaves
   static const String leaves = '/leaves';
