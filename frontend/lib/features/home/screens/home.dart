@@ -17,6 +17,45 @@ import '../../auth/models/user_role.dart';
 import '../../timetable/providers/timetable_provider.dart';
 import '../../timetable/models/timetable_slot.dart';
 
+class _TimetableError extends StatelessWidget {
+  final String message;
+  final VoidCallback onRetry;
+
+  const _TimetableError({required this.message, required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 32),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.error_outline_rounded, size: 48, color: Colors.grey.shade400),
+            const SizedBox(height: 12),
+            Text(
+              'Unable to load your timetable',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: Colors.grey.shade700,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 13, color: Colors.grey.shade500),
+            ),
+            const SizedBox(height: 12),
+            TextButton(onPressed: onRetry, child: const Text('Retry')),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class Home extends ConsumerWidget {
   const Home({super.key});
 
@@ -33,7 +72,6 @@ class Home extends ConsumerWidget {
     final auth = ref.watch(authProvider);
     final user = auth.user;
     final isStudent = auth.role == UserRole.student;
-    final isTeacher = auth.role == UserRole.teacher;
 
     final selectedDate = ref.watch(selectedDateProvider);
 
@@ -47,89 +85,39 @@ class Home extends ConsumerWidget {
     // Saturday or Sunday holiday check
     final bool isWeekend = selectedDate.weekday == 6 || selectedDate.weekday == 7;
 
-    // ── Resolve real timetable from backend based on role ──────────────────
-    List<TimetableSlot> timetable = [];
-    bool isLoadingTimetable = false;
+    // ── Resolve the timetable the current role is allowed to read ──────────
+    final timetableAsync = ref.watch(userTimetableProvider);
+    final timetable = timetableAsync.valueOrNull ?? const <TimetableSlot>[];
+    final isLoadingTimetable = timetableAsync.isLoading;
+    final timetableError =
+        timetableAsync.hasError ? timetableAsync.error : null;
 
-    if (isStudent) {
-      // Use batch name from user profile. batchTimetableProvider takes a
-      // batchId — but our backend /api/timetable/batch/:batchId takes the
-      // MongoDB ObjectId. Since the student's className stores the batch name
-      // (e.g. "S2 BCA") we use allTimetableProvider and filter client-side.
-      final allAsync = ref.watch(allTimetableProvider);
-      allAsync.when(
-        data: (slots) => timetable = slots,
-        loading: () => isLoadingTimetable = true,
-        error: (_, __) => timetable = [],
-      );
-    } else if (isTeacher) {
-      // Teacher sees their own periods via name-match on allTimetable
-      final allAsync = ref.watch(allTimetableProvider);
-      allAsync.when(
-        data: (slots) => timetable = slots,
-        loading: () => isLoadingTimetable = true,
-        error: (_, __) => timetable = [],
-      );
-    } else {
-      // HOD: all timetable
-      final allAsync = ref.watch(allTimetableProvider);
-      allAsync.when(
-        data: (slots) => timetable = slots,
-        loading: () => isLoadingTimetable = true,
-        error: (_, __) => timetable = [],
-      );
-    }
+    final studentBatch = isStudent
+        ? ref.watch(studentBatchProvider).valueOrNull
+        : null;
 
     // Filter slots by weekday
-    final filteredByDay = timetable.where((slot) => slot.dayOfWeek == selectedDate.weekday).toList();
+    final filteredByDay = timetable
+        .where((slot) => slot.dayOfWeek == selectedDate.weekday)
+        .toList();
 
-    // Profile specific filtering
     final List<TimetableSlot> displaySlots;
     if (isStudent) {
-      final userClass = (user?.className ?? "S2 BCA").trim().toLowerCase();
+      final studentBatchId = studentBatch?.id ?? user?.batchId;
+      final userClass = (user?.className ?? '').trim().toLowerCase();
       displaySlots = filteredByDay.where((slot) {
-        final slotClass = slot.classId.trim().toLowerCase();
-        if (slotClass == userClass) return true;
-
-        final cleanUserClass = userClass.replaceAll(RegExp(r'[\s\.\-]'), '');
-        final cleanSlotClass = slotClass.replaceAll(RegExp(r'[\s\.\-]'), '');
-        if (cleanUserClass == cleanSlotClass) return true;
-
-        return false;
+        if (studentBatchId != null &&
+            studentBatchId.isNotEmpty &&
+            slot.batchId != null &&
+            slot.batchId!.isNotEmpty) {
+          return slot.batchId == studentBatchId;
+        }
+        return slot.classId.trim().toLowerCase() == userClass;
       }).toList();
     } else {
-      // Teacher / Class Teacher / HOD: Filter view by matching logged-in user's name
-      final teacherName = user?.name ?? "";
-      displaySlots = filteredByDay.where((slot) {
-        final cleanLoggedIn = teacherName.toLowerCase().trim();
-        final cleanSlot = slot.teacherName.toLowerCase().trim();
-
-        if (cleanLoggedIn == cleanSlot) return true;
-
-        final ignoreWords = {'ms', 'mr', 'miss', 'mrs', 'prof', 'dr'};
-
-        final loggedInTokens = cleanLoggedIn
-            .split(' ')
-            .map((t) => t.replaceAll('h', ''))
-            .where((t) => !ignoreWords.contains(t) && t.isNotEmpty)
-            .toList();
-
-        final slotTokens = cleanSlot
-            .split(' ')
-            .map((t) => t.replaceAll('h', ''))
-            .where((t) => !ignoreWords.contains(t) && t.isNotEmpty)
-            .toList();
-
-        for (final token1 in loggedInTokens) {
-          for (final token2 in slotTokens) {
-            if (token1 == token2) {
-              return true;
-            }
-          }
-        }
-
-        return false;
-      }).toList();
+      // Teachers receive only their own periods and HODs receive every batch,
+      // so the weekday filter is the only one left to apply.
+      displaySlots = filteredByDay;
     }
 
     // Sort by start time so cards appear in schedule order
@@ -185,6 +173,14 @@ class Home extends ConsumerWidget {
                       )
                     : isLoadingTimetable
                         ? const Center(child: CircularProgressIndicator())
+                        : timetableError != null
+                            ? _TimetableError(
+                                message: timetableError
+                                    .toString()
+                                    .replaceAll('Exception: ', ''),
+                                onRetry: () =>
+                                    ref.invalidate(userTimetableProvider),
+                              )
                         : displaySlots.isEmpty
                             ? Center(
                                 child: Text(

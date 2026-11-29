@@ -46,12 +46,12 @@ class _DepartmentClassScreenState extends ConsumerState<DepartmentClassScreen> {
 
   List<DepartmentStudent> get _students {
     final studentsAsync = ref.watch(departmentStudentsProvider(widget.classId));
-    return studentsAsync.value ?? [];
+    return studentsAsync.valueOrNull ?? [];
   }
 
   List<DepartmentSubject> get _subjects {
     final subjectsAsync = ref.watch(departmentSubjectsProvider);
-    return subjectsAsync.value ?? [];
+    return subjectsAsync.valueOrNull ?? [];
   }
 
   @override

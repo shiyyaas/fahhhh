@@ -1,17 +1,19 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'api_endpoints.dart';
-import '../../features/auth/providers/auth_provider.dart';
+import 'auth_token_store.dart';
+import 'session_provider.dart';
 
 class ApiClient {
   final Dio dio;
-  final SharedPreferences? _prefs;
+  final AuthTokenStore? _tokenStore;
 
   ApiClient({
-    SharedPreferences? prefs,
+    AuthTokenStore? tokenStore,
     Dio? customDio,
-  })  : _prefs = prefs,
+    VoidCallback? onUnauthorized,
+  })  : _tokenStore = tokenStore,
         dio = customDio ??
             Dio(
               BaseOptions(
@@ -27,14 +29,17 @@ class ApiClient {
     dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) {
-          final token = _prefs?.getString('auth_token');
+          final token = _tokenStore?.token;
           if (token != null && token.isNotEmpty) {
             options.headers['Authorization'] = 'Bearer $token';
           }
           return handler.next(options);
         },
         onError: (DioException error, handler) {
-          // Can hook global 401 handling or custom error wrapping here
+          final isLoginCall = error.requestOptions.path == ApiEndpoints.login;
+          if (error.response?.statusCode == 401 && !isLoginCall) {
+            onUnauthorized?.call();
+          }
           return handler.next(error);
         },
       ),
@@ -78,11 +83,19 @@ class ApiClient {
   }
 }
 
+/// Overridden in `main.dart` with the instance loaded at startup.
+final authTokenStoreProvider = Provider<AuthTokenStore>((ref) {
+  throw UnimplementedError('authTokenStoreProvider must be overridden in main.dart');
+});
+
 final apiClientProvider = Provider<ApiClient>((ref) {
-  try {
-    final prefs = ref.watch(sharedPreferencesProvider);
-    return ApiClient(prefs: prefs);
-  } catch (_) {
-    return ApiClient();
-  }
+  final tokenStore = ref.watch(authTokenStoreProvider);
+  return ApiClient(
+    tokenStore: tokenStore,
+    onUnauthorized: () {
+      if (!ref.read(sessionExpiredProvider)) {
+        ref.read(sessionExpiredProvider.notifier).state = true;
+      }
+    },
+  );
 });

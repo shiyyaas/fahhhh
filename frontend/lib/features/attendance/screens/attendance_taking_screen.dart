@@ -11,8 +11,8 @@ import '../../timetable/models/timetable_slot.dart';
 import '../../timetable/providers/timetable_provider.dart';
 import '../../department/models/department_student.dart';
 import '../../department/providers/department_provider.dart';
-import '../../auth/providers/auth_provider.dart';
 import '../providers/attendance_provider.dart';
+import '../repositories/attendance_repository.dart';
 
 class AttendanceTakingScreen extends ConsumerStatefulWidget {
   final String slotId;
@@ -29,17 +29,201 @@ class AttendanceTakingScreen extends ConsumerStatefulWidget {
 class _AttendanceTakingScreenState extends ConsumerState<AttendanceTakingScreen> {
   String searchQuery = "";
   final Map<String, AttendanceStatus> _attendanceStates = {};
-  bool _initialized = false;
+  String? _initializedKey;
+  bool _isSaving = false;
   String _selectedSortFilter = "all"; // "all", "present", "absent", "late"
   DateTime? _lastSelectedDate;
 
-  void _initializeStates(TimetableSlot slot, List<DepartmentStudent> students) {
-    if (_initialized || students.isEmpty) return;
-    for (var s in students) {
-      final existing = slot.studentAttendance[s.rollNumber];
-      _attendanceStates[s.rollNumber] = existing ?? AttendanceStatus.pending;
+  /// Attendance is identified by (slot, date). Re-seed the local marks whenever
+  /// the selected date changes so yesterday's marks never leak into today.
+  void _initializeStates(
+    TimetableSlot slot,
+    List<DepartmentStudent> students,
+    List<Map<String, dynamic>> recorded,
+    DateTime date,
+  ) {
+    final key = '${slot.id}|${_isoDate(date)}';
+    if (_initializedKey == key || students.isEmpty) return;
+
+    final byStudentId = <String, AttendanceStatus>{};
+    final byRegisterNo = <String, AttendanceStatus>{};
+
+    for (final record in recorded) {
+      if (!_isSameDay(record['date'], date)) continue;
+      if (!_belongsToSlotBatch(record, slot)) continue;
+
+      final status = _statusFromServer(record['status']);
+      if (status == null) continue;
+
+      final studentRef = record['student'];
+      if (studentRef is Map) {
+        final id = (studentRef['_id'] ?? studentRef['id'])?.toString();
+        final registerNo = studentRef['registerNo']?.toString();
+        if (id != null) byStudentId[id] = status;
+        if (registerNo != null) byRegisterNo[registerNo] = status;
+      } else if (studentRef != null) {
+        byStudentId[studentRef.toString()] = status;
+      }
     }
-    _initialized = true;
+
+    _attendanceStates.clear();
+    for (final student in students) {
+      _attendanceStates[student.rollNumber] =
+          byStudentId[student.id] ??
+          byRegisterNo[student.rollNumber] ??
+          AttendanceStatus.pending;
+    }
+    _initializedKey = key;
+  }
+
+  bool _belongsToSlotBatch(Map<String, dynamic> record, TimetableSlot slot) {
+    final batchRef = record['batch'];
+    final recordBatchId = batchRef is Map
+        ? (batchRef['_id'] ?? batchRef['id'])?.toString()
+        : batchRef?.toString();
+    final slotBatchId = slot.batchId;
+    if (recordBatchId == null || slotBatchId == null || slotBatchId.isEmpty) {
+      return true;
+    }
+    return recordBatchId == slotBatchId;
+  }
+
+  bool _isSameDay(dynamic rawDate, DateTime date) {
+    // Records come back as UTC instants; compare them in local time.
+    final parsed = DateTime.tryParse(rawDate?.toString() ?? '')?.toLocal();
+    if (parsed == null) return false;
+    return parsed.year == date.year &&
+        parsed.month == date.month &&
+        parsed.day == date.day;
+  }
+
+  AttendanceStatus? _statusFromServer(dynamic rawStatus) {
+    switch (rawStatus?.toString().toLowerCase()) {
+      case 'present':
+        return AttendanceStatus.present;
+      case 'absent':
+        return AttendanceStatus.absent;
+      case 'late':
+        return AttendanceStatus.late;
+      default:
+        return null;
+    }
+  }
+
+  String _serverStatus(AttendanceStatus status) {
+    switch (status) {
+      case AttendanceStatus.present:
+        return 'Present';
+      case AttendanceStatus.absent:
+        return 'Absent';
+      case AttendanceStatus.late:
+        return 'Late';
+      case AttendanceStatus.pending:
+      case AttendanceStatus.recorded:
+      case AttendanceStatus.recordNow:
+      case AttendanceStatus.ongoing:
+      case AttendanceStatus.missed:
+        return 'Present';
+    }
+  }
+
+  String _isoDate(DateTime date) {
+    final month = date.month.toString().padLeft(2, '0');
+    final day = date.day.toString().padLeft(2, '0');
+    return '${date.year}-$month-${day}T00:00:00';
+  }
+
+  void _showMessage(String text, {bool isError = false}) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(text),
+        backgroundColor: isError ? AppColors.danger : AppColors.primary,
+        duration: const Duration(seconds: 3),
+      ),
+    );
+  }
+
+  Future<void> _saveAttendance(
+    TimetableSlot slot,
+    List<DepartmentStudent> students,
+    DateTime date,
+  ) async {
+    final records = <Map<String, dynamic>>[];
+    var incomplete = 0;
+
+    for (final student in students) {
+      final status = _attendanceStates[student.rollNumber];
+      if (status == null || status == AttendanceStatus.pending) continue;
+
+      final studentId = student.id;
+      final subjectId = slot.subjectId;
+      final teacherId = slot.teacherId;
+      final batchId = slot.batchId ?? student.batchId;
+
+      if (studentId == null ||
+          subjectId == null ||
+          subjectId.isEmpty ||
+          teacherId == null ||
+          teacherId.isEmpty ||
+          batchId == null ||
+          batchId.isEmpty) {
+        incomplete++;
+        continue;
+      }
+
+      records.add({
+        'student': studentId,
+        'subject': subjectId,
+        'teacher': teacherId,
+        'batch': batchId,
+        'status': _serverStatus(status),
+        'date': _isoDate(date),
+      });
+    }
+
+    if (incomplete > 0) {
+      _showMessage(
+        'This period is missing its subject, teacher or batch, so nothing was saved.',
+        isError: true,
+      );
+      return;
+    }
+
+    if (records.isEmpty) {
+      _showMessage('Mark at least one student before saving.', isError: true);
+      return;
+    }
+
+    setState(() => _isSaving = true);
+
+    BulkAttendanceResult result;
+    try {
+      result = await ref
+          .read(attendanceRepositoryProvider)
+          .markBulkAttendance(records: records);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      _showMessage('Attendance was not saved: $e', isError: true);
+      return;
+    }
+
+    if (!mounted) return;
+    setState(() => _isSaving = false);
+
+    ref.invalidate(subjectAttendanceProvider(slot.subjectId ?? ''));
+
+    if (result.hasFailures) {
+      _showMessage(
+        '${result.saved} of ${result.total} records saved. ${result.firstError ?? ''}'.trim(),
+        isError: true,
+      );
+      return;
+    }
+
+    ref.read(timetableNotifierProvider.notifier).markRecorded(slot.id);
+    _showMessage('Attendance saved successfully!');
+    if (context.canPop()) context.pop();
   }
 
   void _cycleStatus(String rollNumber) {
@@ -76,7 +260,7 @@ class _AttendanceTakingScreenState extends ConsumerState<AttendanceTakingScreen>
   Widget build(BuildContext context) {
     TimetableSlot? slot;
     final localSlots = ref.watch(timetableNotifierProvider);
-    final allSlots = ref.watch(allTimetableProvider).value ?? [];
+    final allSlots = ref.watch(userTimetableProvider).valueOrNull ?? [];
     try {
       slot = localSlots.firstWhere((s) => s.id == widget.slotId);
     } catch (_) {
@@ -95,8 +279,7 @@ class _AttendanceTakingScreenState extends ConsumerState<AttendanceTakingScreen>
     }
 
     final studentsAsync = ref.watch(departmentStudentsProvider(slot.classId));
-    final students = studentsAsync.value ?? [];
-    _initializeStates(slot, students);
+    final students = studentsAsync.valueOrNull ?? const <DepartmentStudent>[];
 
     // Date calculations to determine past vs today vs future behavior
     final selectedDate = ref.watch(selectedDateProvider);
@@ -105,6 +288,10 @@ class _AttendanceTakingScreenState extends ConsumerState<AttendanceTakingScreen>
       _selectedSortFilter = "all";
     }
     _lastSelectedDate = selectedDate;
+
+    final recordedAsync = ref.watch(subjectAttendanceProvider(slot.subjectId ?? ''));
+    final recorded = recordedAsync.valueOrNull ?? const <Map<String, dynamic>>[];
+    _initializeStates(slot, students, recorded, selectedDate);
     final now = DateTime.now();
     final todayZero = DateTime(now.year, now.month, now.day);
     final selectedZero = DateTime(selectedDate.year, selectedDate.month, selectedDate.day);
@@ -241,13 +428,26 @@ class _AttendanceTakingScreenState extends ConsumerState<AttendanceTakingScreen>
                         Expanded(
                           child: studentsAsync.isLoading
                               ? const Center(child: CircularProgressIndicator())
-                              : filteredStudents.isEmpty
+                              : studentsAsync.hasError
                                   ? Center(
-                                      child: Text(
-                                        'No students found.',
-                                        style: TextStyle(color: Colors.grey.shade500),
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(horizontal: 32),
+                                        child: Text(
+                                          'Unable to load this class roster: ${studentsAsync.error}',
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(color: Colors.grey.shade600),
+                                        ),
                                       ),
                                     )
+                                  : filteredStudents.isEmpty
+                                      ? Center(
+                                          child: Text(
+                                            students.isEmpty
+                                                ? 'No students found.'
+                                                : 'No students match this filter.',
+                                            style: TextStyle(color: Colors.grey.shade500),
+                                          ),
+                                        )
                                   : ListView.builder(
                                       padding: EdgeInsets.only(
                                         top: 8,
@@ -311,41 +511,9 @@ class _AttendanceTakingScreenState extends ConsumerState<AttendanceTakingScreen>
                         child: Padding(
                           padding: const EdgeInsets.all(24.0),
                           child: GestureDetector(
-                            onTap: () {
-                              ref.read(timetableNotifierProvider.notifier).saveAttendance(
-                                    widget.slotId,
-                                    _attendanceStates,
-                                  );
-
-                              final authUser = ref.read(authProvider).user;
-                              final teacherId = authUser?.id ?? '';
-                              final attendanceRepo = ref.read(attendanceRepositoryProvider);
-
-                              final records = <Map<String, dynamic>>[];
-                              for (final s in students) {
-                                final status = _attendanceStates[s.rollNumber];
-                                if (status != null && status != AttendanceStatus.pending) {
-                                  records.add({
-                                    'student': s.id ?? s.rollNumber,
-                                    'subject': slot!.subjectId?.isNotEmpty == true ? slot.subjectId : slot.subjectName,
-                                    'teacher': slot.teacherId?.isNotEmpty == true ? slot.teacherId : teacherId,
-                                    'batch': slot.batchId?.isNotEmpty == true ? slot.batchId : (s.batchId ?? slot.classId),
-                                    'status': (status == AttendanceStatus.present || status == AttendanceStatus.late) ? 'Present' : 'Absent',
-                                  });
-                                }
-                              }
-                              attendanceRepo.markBulkAttendance(records: records);
-
-                              if (!context.mounted) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text("Attendance saved successfully!"),
-                                  backgroundColor: AppColors.primary,
-                                  duration: Duration(seconds: 2),
-                                ),
-                              );
-                              context.pop();
-                            },
+                            onTap: _isSaving
+                                ? null
+                                : () => _saveAttendance(slot!, students, selectedDate),
                             child: Container(
                               width: 180,
                               height: 44,
@@ -361,14 +529,23 @@ class _AttendanceTakingScreenState extends ConsumerState<AttendanceTakingScreen>
                                 ],
                               ),
                               alignment: Alignment.center,
-                              child: const Text(
-                                "Save",
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 20,
-                                ),
-                              ),
+                              child: _isSaving
+                                  ? const SizedBox(
+                                      height: 20,
+                                      width: 20,
+                                      child: CircularProgressIndicator(
+                                        color: Colors.white,
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Text(
+                                      "Save",
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 20,
+                                      ),
+                                    ),
                             ),
                           ),
                         ),

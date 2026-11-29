@@ -80,12 +80,12 @@ class _AddTeacherDialogState extends ConsumerState<AddTeacherDialog> {
     final subjectsAsync = ref.watch(departmentSubjectsProvider);
     final classesAsync = ref.watch(departmentClassesProvider);
 
-    final liveSubjects = subjectsAsync.value != null && subjectsAsync.value!.isNotEmpty
-        ? subjectsAsync.value!.map((s) => s.name).toList()
+    final liveSubjects = subjectsAsync.valueOrNull != null && subjectsAsync.valueOrNull!.isNotEmpty
+        ? subjectsAsync.valueOrNull!.map((s) => s.name).toList()
         : _subjects;
 
-    final liveClasses = classesAsync.value != null && classesAsync.value!.isNotEmpty
-        ? classesAsync.value!.map((c) => c.name).toList()
+    final liveClasses = classesAsync.valueOrNull != null && classesAsync.valueOrNull!.isNotEmpty
+        ? classesAsync.valueOrNull!.map((c) => c.name).toList()
         : _classes;
 
     return AppFormDialog(

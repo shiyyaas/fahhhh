@@ -110,61 +110,65 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     }
   }
 
-  void _handleAccept(InboxMessage message) {
-    if (message.type == InboxMessageType.leaveRequest) {
-      ref.read(inboxRepositoryProvider).approveLeave(message.id);
+  Future<void> _handleAccept(InboxMessage message) async {
+    if (message.type != InboxMessageType.leaveRequest) {
+      _showMessage(
+        'Swap requests cannot be accepted from the app yet.',
+        isError: true,
+      );
+      return;
     }
-    setState(() {
-      _adminMessages.removeWhere((m) => m.id == message.id);
-    });
 
+    final approved =
+        await ref.read(inboxRepositoryProvider).approveLeave(message.id);
     if (!mounted) return;
-    final text = message.type == InboxMessageType.leaveRequest
-        ? 'Leave request approved.'
-        : 'Swap request accepted. Timetable updated.';
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(text),
-        backgroundColor: AppColors.primary,
-        duration: const Duration(seconds: 3),
-      ),
-    );
+
+    if (!approved) {
+      _showMessage('The leave request was not approved.', isError: true);
+      return;
+    }
+
+    setState(() => _adminMessages.removeWhere((m) => m.id == message.id));
+    ref.invalidate(pendingLeavesProvider);
+    _showMessage('Leave request approved.');
   }
 
-  void _handleReject(InboxMessage message) {
-    if (message.type == InboxMessageType.leaveRequest) {
-      ref.read(inboxRepositoryProvider).rejectLeave(message.id);
+  Future<void> _handleReject(InboxMessage message) async {
+    if (message.type != InboxMessageType.leaveRequest) {
+      _showMessage(
+        'Only leave requests can be rejected from the app right now.',
+        isError: true,
+      );
+      return;
     }
-    setState(() {
-      _adminMessages.removeWhere((m) => m.id == message.id);
-    });
 
+    final rejected =
+        await ref.read(inboxRepositoryProvider).rejectLeave(message.id);
     if (!mounted) return;
-    final text = message.type == InboxMessageType.studentIssueReport
-        ? 'Attendance issue rejected.'
-        : message.type == InboxMessageType.leaveRequest
-            ? 'Leave request rejected.'
-            : 'Swap request rejected.';
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(text),
-        backgroundColor: const Color(0xFFEB2E2E),
-        duration: const Duration(seconds: 3),
-      ),
-    );
+
+    if (!rejected) {
+      _showMessage('The leave request was not rejected.', isError: true);
+      return;
+    }
+
+    setState(() => _adminMessages.removeWhere((m) => m.id == message.id));
+    ref.invalidate(pendingLeavesProvider);
+    _showMessage('Leave request rejected.', isError: true);
   }
 
   void _handleReview(InboxMessage message) {
-    setState(() {
-      _adminMessages.removeWhere((m) => m.id == message.id);
-    });
+    _showMessage(
+      'Attendance issues are not reviewed in the app yet.',
+      isError: true,
+    );
+  }
 
-    if (!mounted) return;
+  void _showMessage(String text, {bool isError = false}) {
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Attendance issue marked for review.'),
-        backgroundColor: AppColors.primary,
-        duration: Duration(seconds: 3),
+      SnackBar(
+        content: Text(text),
+        backgroundColor: isError ? const Color(0xFFEB2E2E) : AppColors.primary,
+        duration: const Duration(seconds: 3),
       ),
     );
   }
@@ -179,8 +183,8 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
 
     final authUser = ref.watch(authProvider).user;
     final userId = authUser?.id ?? '';
-    final liveLeaves = ref.watch(pendingLeavesProvider).value ?? [];
-    final liveNotifications = ref.watch(userNotificationsProvider(userId)).value ?? [];
+    final liveLeaves = ref.watch(pendingLeavesProvider).valueOrNull ?? [];
+    final liveNotifications = ref.watch(userNotificationsProvider(userId)).valueOrNull ?? [];
 
     final activeLocal = _isAdmin
         ? _adminMessages

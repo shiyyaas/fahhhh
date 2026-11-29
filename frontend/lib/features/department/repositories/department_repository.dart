@@ -13,59 +13,54 @@ class DepartmentRepository {
   DepartmentRepository({required ApiClient apiClient}) : _apiClient = apiClient;
 
   Future<List<DepartmentClass>> getClasses() async {
-    try {
-      final response = await _apiClient.get(ApiEndpoints.batches);
-      if (response.data is Map && response.data['success'] == true) {
-        final list = response.data['batches'] as List<dynamic>? ?? [];
-        return list.map((item) => DepartmentClass.fromJson(item as Map<String, dynamic>)).toList();
-      }
-    } catch (e) {
-      debugPrint('[DepartmentRepository] getClasses error: $e');
+    final response = await _apiClient.get(ApiEndpoints.batches);
+    final data = response.data;
+    if (data is! Map || data['success'] != true) {
+      throw Exception(_messageFrom(data, 'Unable to load classes'));
     }
-    return [];
+    final list = data['batches'] as List<dynamic>? ?? [];
+    return list.map((item) => DepartmentClass.fromJson(item as Map<String, dynamic>)).toList();
   }
 
   Future<List<DepartmentTeacher>> getTeachers() async {
-    try {
-      final response = await _apiClient.get(ApiEndpoints.teachers);
-      if (response.data is Map && response.data['success'] == true) {
-        final list = response.data['teachers'] as List<dynamic>? ?? [];
-        return list.map((item) => DepartmentTeacher.fromJson(item as Map<String, dynamic>)).toList();
-      }
-    } catch (e) {
-      debugPrint('[DepartmentRepository] getTeachers error: $e');
+    final response = await _apiClient.get(ApiEndpoints.teachers);
+    final data = response.data;
+    if (data is! Map || data['success'] != true) {
+      throw Exception(_messageFrom(data, 'Unable to load teachers'));
     }
-    return [];
+    final list = data['teachers'] as List<dynamic>? ?? [];
+    return list.map((item) => DepartmentTeacher.fromJson(item as Map<String, dynamic>)).toList();
   }
 
   Future<List<DepartmentStudent>> getStudents({String? batchId}) async {
-    try {
-      final response = await _apiClient.get(ApiEndpoints.students);
-      if (response.data is Map && response.data['success'] == true) {
-        final list = response.data['students'] as List<dynamic>? ?? [];
-        var students = list.map((item) => DepartmentStudent.fromJson(item as Map<String, dynamic>)).toList();
-        if (batchId != null && batchId.isNotEmpty) {
-          students = students.where((s) => s.batchId == batchId || (s.batchName ?? '').toLowerCase() == batchId.toLowerCase()).toList();
-        }
-        return students;
-      }
-    } catch (e) {
-      debugPrint('[DepartmentRepository] getStudents error: $e');
+    final response = await _apiClient.get(ApiEndpoints.students);
+    final data = response.data;
+    if (data is! Map || data['success'] != true) {
+      throw Exception(_messageFrom(data, 'Unable to load students'));
     }
-    return [];
+    final list = data['students'] as List<dynamic>? ?? [];
+    var students = list.map((item) => DepartmentStudent.fromJson(item as Map<String, dynamic>)).toList();
+    if (batchId != null && batchId.isNotEmpty) {
+      students = students.where((s) => s.batchId == batchId || (s.batchName ?? '').toLowerCase() == batchId.toLowerCase()).toList();
+    }
+    return students;
   }
 
   Future<List<DepartmentSubject>> getSubjects() async {
-    try {
-      final response = await _apiClient.get(ApiEndpoints.subjects);
-      if (response.data is Map && response.data['success'] == true) {
-        final list = response.data['subjects'] as List<dynamic>? ?? [];
-        return list.map((item) => DepartmentSubject.fromJson(item as Map<String, dynamic>)).toList();
-      }
-    } catch (e) {
-      debugPrint('[DepartmentRepository] getSubjects error: $e');
+    final response = await _apiClient.get(ApiEndpoints.subjects);
+    final data = response.data;
+    if (data is! Map || data['success'] != true) {
+      throw Exception(_messageFrom(data, 'Unable to load subjects'));
     }
-    return [];
+    final list = data['subjects'] as List<dynamic>? ?? [];
+    return list.map((item) => DepartmentSubject.fromJson(item as Map<String, dynamic>)).toList();
+  }
+
+  String _messageFrom(dynamic data, String fallback) {
+    if (data is Map && data['message'] != null) {
+      return data['message'].toString();
+    }
+    return fallback;
   }
 
   Future<DepartmentTeacher> createTeacher({

@@ -68,15 +68,15 @@ class _AttendanceHistoryScreenState extends ConsumerState<AttendanceHistoryScree
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider).user;
-    final studentId = user?.id ?? '';
+    final studentId = user?.profileId ?? '';
     final historyAsync = ref.watch(studentAttendanceHistoryProvider(studentId));
 
     final Map<DateTime, DayAttendanceStatus> attendanceData = {};
-    if (historyAsync is AsyncData) {
-      final records = historyAsync.value!;
+    final records = historyAsync.valueOrNull;
+    if (records != null) {
       for (final r in records) {
         if (r is Map && r['date'] != null) {
-          final dt = DateTime.tryParse(r['date'].toString());
+          final dt = DateTime.tryParse(r['date'].toString())?.toLocal();
           if (dt != null) {
             final key = DateTime(dt.year, dt.month, dt.day);
             final statusStr = r['status']?.toString();
@@ -117,6 +117,18 @@ class _AttendanceHistoryScreenState extends ConsumerState<AttendanceHistoryScree
                           vertical: 12,
                         ),
                       ),
+                      if (historyAsync.hasError)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+                          child: Text(
+                            historyAsync.error
+                                .toString()
+                                .replaceAll('Exception: ', ''),
+                            style: AppTextStyles.small.copyWith(
+                              color: AppColors.danger,
+                            ),
+                          ),
+                        ),
                       const SizedBox(height: 8),
                       _buildCalendarCard(attendanceData),
                       const SizedBox(height: 16),
@@ -457,7 +469,7 @@ class _AttendanceHistoryScreenState extends ConsumerState<AttendanceHistoryScree
     final dayStatus = attendanceData[DateTime(date.year, date.month, date.day)];
     if (dayStatus == DayAttendanceStatus.noClass) return [];
 
-    final allSlots = ref.watch(allTimetableProvider).value ?? [];
+    final allSlots = ref.watch(userTimetableProvider).valueOrNull ?? [];
     final daySlots = allSlots.where((s) => s.dayOfWeek == date.weekday).toList();
     if (daySlots.isNotEmpty) {
       return daySlots.map((s) => (

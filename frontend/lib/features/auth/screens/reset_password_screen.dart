@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme_data/app_colors.dart';
-import '../../../core/theme_data/app_text_styles.dart';
 import '../../../core/widgets/input_fields.dart';
 import '../../../core/widgets/app_back_header.dart';
 import '../providers/auth_provider.dart';

@@ -40,8 +40,8 @@ class _DepartmentState extends ConsumerState<Department> {
   Widget build(BuildContext context) {
     final classesAsync = ref.watch(departmentClassesProvider);
     final teachersAsync = ref.watch(departmentTeachersProvider);
-    final classes = classesAsync.value ?? [];
-    final teachers = teachersAsync.value ?? [];
+    final classes = classesAsync.valueOrNull ?? [];
+    final teachers = teachersAsync.valueOrNull ?? [];
 
     final String countLabel = _selectedTab == 0
         ? '${classes.length} Classes'

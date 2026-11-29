@@ -44,7 +44,7 @@ class _StudentSettingsScreenState extends ConsumerState<StudentSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final studentsAsync = ref.watch(departmentStudentsProvider(null));
-    final allStudents = studentsAsync.value ?? [];
+    final allStudents = studentsAsync.valueOrNull ?? [];
 
     final query = _query.trim().toLowerCase();
     final students = allStudents

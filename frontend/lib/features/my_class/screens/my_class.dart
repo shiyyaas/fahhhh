@@ -80,12 +80,12 @@ class _MyClassState extends ConsumerState<MyClass> {
 
   List<DepartmentStudent> _buildStudents(String classId) {
     final studentsAsync = ref.watch(departmentStudentsProvider(classId));
-    return studentsAsync.value ?? [];
+    return studentsAsync.valueOrNull ?? [];
   }
 
   List<DepartmentSubject> _buildSubjects(String classId) {
     final subjectsAsync = ref.watch(departmentSubjectsProvider);
-    return subjectsAsync.value ?? [];
+    return subjectsAsync.valueOrNull ?? [];
   }
 }
 

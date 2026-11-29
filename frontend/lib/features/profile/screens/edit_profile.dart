@@ -244,29 +244,42 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                   BlueBtn(
                     text: "Save Changes",
                     onPressed: () async {
-                      if (_formKey.currentState!.validate()) {
-                        setState(() => _isUploading = true);
-                        try {
-                          // Upload avatar first if user picked a new image
-                          if (_pickedImage != null) {
-                            await ref
-                                .read(authNotifierProvider.notifier)
-                                .uploadAvatar(_pickedImage!);
-                          }
-                          // Then update text fields
+                      if (!_formKey.currentState!.validate()) return;
+
+                      setState(() => _isUploading = true);
+                      try {
+                        if (_pickedImage != null) {
                           await ref
                               .read(authNotifierProvider.notifier)
-                              .updateProfile(
-                                name: _nameController.text.trim(),
-                                email: _emailController.text.trim(),
-                                phone: _phoneController.text.trim(),
-                              );
-                        } finally {
-                          if (mounted) setState(() => _isUploading = false);
+                              .uploadAvatar(_pickedImage!);
                         }
+                        await ref
+                            .read(authNotifierProvider.notifier)
+                            .updateProfile(
+                              name: _nameController.text.trim(),
+                              email: _emailController.text.trim(),
+                              phone: _phoneController.text.trim(),
+                            );
+                      } catch (e) {
                         if (!context.mounted) return;
-                        context.pop();
+                        setState(() => _isUploading = false);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              e.toString().replaceAll('Exception: ', ''),
+                            ),
+                            backgroundColor: AppColors.danger,
+                          ),
+                        );
+                        return;
                       }
+
+                      if (!context.mounted) return;
+                      setState(() => _isUploading = false);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Profile updated.')),
+                      );
+                      context.pop();
                     },
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(

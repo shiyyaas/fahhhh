@@ -134,7 +134,6 @@ TimetableSlot _slotFromJson(Map<String, dynamic> json) {
     roomNo: json['roomNo']?.toString() ?? '',
     status: AttendanceStatus.pending,
     studentStatus: AttendanceStatus.pending,
-    studentAttendance: const {},
     subjectId: subjectId,
     teacherId: teacherId,
     batchId: batchId,
@@ -180,17 +179,24 @@ List<TimetableSlot> _slotsFromResponse(dynamic responseData) {
     );
   }
 
-  return raw.map((item) {
-    if (item is! Map) {
-      throw const FormatException(
-        'Invalid timetable entry',
-      );
-    }
+  final slots = <TimetableSlot>[];
 
-    return _slotFromJson(
-      Map<String, dynamic>.from(item),
-    );
-  }).toList();
+  for (final item in raw) {
+    if (item is! Map) continue;
+
+    try {
+      slots.add(
+        _slotFromJson(
+          Map<String, dynamic>.from(item),
+        ),
+      );
+    } on FormatException catch (error) {
+      // One malformed row must not hide the rest of the timetable.
+      debugPrint('[TimetableRepository] skipping invalid entry: $error');
+    }
+  }
+
+  return slots;
 }
 
 class TimetableRepository {
