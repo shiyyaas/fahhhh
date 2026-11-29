@@ -261,6 +261,10 @@ class Profile extends ConsumerWidget {
                           label: 'Change Password',
                           value: '',
                           showArrow: true,
+                          onTap: () {
+                            if (!context.mounted) return;
+                            context.push('/forgot-password');
+                          },
                         ),
                         _InfoItem(
                           icon: Icons.settings_outlined,
