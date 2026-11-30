@@ -530,6 +530,7 @@ class _AttendanceHistoryScreenState
 
     if (!day.hasClasses) {
       return Padding(
+        key: const ValueKey('attendance-empty-state'),
         padding: const EdgeInsets.only(top: 32, bottom: 24),
         child: Center(
           child: Text(

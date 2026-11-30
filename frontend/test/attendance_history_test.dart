@@ -153,7 +153,13 @@ void main() {
 
     await _pumpScreen(tester, slots: const [], records: const []);
 
-    expect(find.text('No Class'), findsWidgets);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('attendance-empty-state')),
+        matching: find.text('No Class'),
+      ),
+      findsOneWidget,
+    );
     expect(_cellColor(tester, today.day), AppColors.primary);
   });
 
