@@ -20,7 +20,7 @@ const _student = CurrentUser(
   role: UserRole.student,
 );
 
-List<TimetableSlot> _slotsForDate(DateTime date, int count) {
+List<TimetableSlot> _slotsForDate(DateTime date, int count, {String? batchId}) {
   return List.generate(
     count,
     (index) => TimetableSlot(
@@ -32,14 +32,16 @@ List<TimetableSlot> _slotsForDate(DateTime date, int count) {
       teacherName: 'Teacher ${index + 1}',
       classId: 'S2 BCA',
       subjectId: 'subject-${index + 1}',
+      batchId: batchId,
     ),
   );
 }
 
 List<Map<String, dynamic>> _recordsForDate(
   DateTime date,
-  List<String> statuses,
-) {
+  List<String> statuses, {
+  String? batchId,
+}) {
   final isoDate = DateTime(date.year, date.month, date.day).toIso8601String();
   return List.generate(
     statuses.length,
@@ -48,6 +50,7 @@ List<Map<String, dynamic>> _recordsForDate(
         '_id': 'subject-${index + 1}',
         'subjectName': 'Subject ${index + 1}',
       },
+      if (batchId != null) 'batch': {'_id': batchId, 'batchName': batchId},
       'status': statuses[index],
       'date': isoDate,
     },
@@ -177,6 +180,45 @@ void main() {
       find.byKey(ValueKey('attendance-dot-${today.day}')),
     );
     expect((dot.decoration as BoxDecoration).color, AppColors.danger);
+  });
+
+  testWidgets('ignores attendance recorded under a previous batch', (
+    tester,
+  ) async {
+    final today = _wednesday;
+    final slots = _slotsForDate(today, 3, batchId: 'batch-current');
+    final records = _recordsForDate(today, const [
+      'Absent',
+      'Absent',
+      'Absent',
+    ], batchId: 'batch-previous');
+
+    await _pumpScreen(tester, slots: slots, records: records);
+
+    expect(_cellColor(tester, today.day), AppColors.success);
+  });
+
+  testWidgets('uses the current batch record when a subject has several', (
+    tester,
+  ) async {
+    final today = _wednesday;
+    final slots = _slotsForDate(today, 3, batchId: 'batch-current');
+    final records = [
+      ..._recordsForDate(today, const [
+        'Present',
+        'Present',
+        'Present',
+      ], batchId: 'batch-previous'),
+      ..._recordsForDate(today, const [
+        'Absent',
+        'Absent',
+        'Absent',
+      ], batchId: 'batch-current'),
+    ];
+
+    await _pumpScreen(tester, slots: slots, records: records);
+
+    expect(_cellColor(tester, today.day), AppColors.danger);
   });
 
   testWidgets('keeps past weekend dates neutral even with scheduled periods', (

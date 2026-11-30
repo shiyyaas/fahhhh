@@ -643,6 +643,8 @@ class _AttendanceHistoryScreenState
     final slotSubjectName = slot.subjectName.trim().toLowerCase();
 
     for (final record in records) {
+      if (!_belongsToSlotBatch(record, slot)) continue;
+
       final subject = record['subject'];
       final recordSubjectId = subject is Map
           ? (subject['_id'] ?? subject['id'])?.toString().trim() ?? ''
@@ -669,6 +671,18 @@ class _AttendanceHistoryScreenState
     }
 
     return null;
+  }
+
+  bool _belongsToSlotBatch(Map<String, dynamic> record, TimetableSlot slot) {
+    final slotBatchId = slot.batchId?.trim() ?? '';
+    if (slotBatchId.isEmpty) return true;
+
+    final batch = record['batch'];
+    final recordBatchId = batch is Map
+        ? (batch['_id'] ?? batch['id'])?.toString().trim() ?? ''
+        : batch?.toString().trim() ?? '';
+
+    return recordBatchId.isEmpty || recordBatchId == slotBatchId;
   }
 
   AttendanceStatus _attendanceStatusFrom(Map<String, dynamic> record) {
