@@ -604,7 +604,12 @@ class _AttendanceHistoryScreenState
     _DayAttendance day, {
     required bool attendanceAvailable,
   }) {
-    if (!attendanceAvailable || date.isAfter(_today) || !day.hasClasses) {
+    final isWeekend =
+        date.weekday == DateTime.saturday || date.weekday == DateTime.sunday;
+    if (!attendanceAvailable ||
+        isWeekend ||
+        date.isAfter(_today) ||
+        !day.hasClasses) {
       return DayAttendanceStatus.none;
     }
     return day.status;

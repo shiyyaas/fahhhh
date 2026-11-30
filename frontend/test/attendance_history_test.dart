@@ -179,6 +179,31 @@ void main() {
     expect((dot.decoration as BoxDecoration).color, AppColors.danger);
   });
 
+  testWidgets('keeps past weekend dates neutral even with scheduled periods', (
+    tester,
+  ) async {
+    final saturday = DateTime(2026, 7, 11);
+    final sunday = DateTime(2026, 7, 12);
+    final slots = [..._slotsForDate(saturday, 3), ..._slotsForDate(sunday, 3)];
+    final records = [
+      ..._recordsForDate(saturday, const ['Absent', 'Absent', 'Absent']),
+      ..._recordsForDate(sunday, const ['Absent', 'Absent', 'Absent']),
+    ];
+
+    await _pumpScreen(tester, slots: slots, records: records);
+
+    expect(
+      find.byKey(ValueKey('attendance-dot-${saturday.day}')),
+      findsNothing,
+    );
+    expect(find.byKey(ValueKey('attendance-dot-${sunday.day}')), findsNothing);
+
+    await tester.tap(find.byKey(ValueKey('attendance-day-${saturday.day}')));
+    await tester.pumpAndSettle();
+
+    expect(_cellColor(tester, saturday.day), AppColors.primary);
+  });
+
   testWidgets('keeps future dates on the neutral selection style', (
     tester,
   ) async {
