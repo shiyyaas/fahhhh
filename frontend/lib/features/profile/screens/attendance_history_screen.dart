@@ -42,7 +42,10 @@ class _DayAttendance {
 }
 
 class AttendanceHistoryScreen extends ConsumerStatefulWidget {
-  const AttendanceHistoryScreen({super.key});
+  /// Source of the current time; tests replace it to pin the date.
+  final DateTime Function() now;
+
+  const AttendanceHistoryScreen({super.key, this.now = DateTime.now});
 
   @override
   ConsumerState<AttendanceHistoryScreen> createState() =>
@@ -50,7 +53,8 @@ class AttendanceHistoryScreen extends ConsumerStatefulWidget {
 }
 
 class _AttendanceHistoryScreenState
-    extends ConsumerState<AttendanceHistoryScreen> {
+    extends ConsumerState<AttendanceHistoryScreen>
+    with WidgetsBindingObserver {
   static const List<String> _months = [
     '',
     'January',
@@ -78,16 +82,41 @@ class _AttendanceHistoryScreenState
     'Sunday',
   ];
 
-  late final DateTime _today;
+  late DateTime _today;
   late DateTime _currentMonth;
   late DateTime _selectedDay;
 
   @override
   void initState() {
     super.initState();
-    _today = _dateOnly(DateTime.now());
+    WidgetsBinding.instance.addObserver(this);
+    _today = _dateOnly(widget.now());
     _currentMonth = DateTime(_today.year, _today.month);
     _selectedDay = _today;
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _syncToday();
+  }
+
+  void _syncToday() {
+    final now = _dateOnly(widget.now());
+    if (_isSameDate(now, _today)) return;
+
+    setState(() {
+      if (_isSameDate(_selectedDay, _today)) {
+        _selectedDay = now;
+        _currentMonth = DateTime(now.year, now.month);
+      }
+      _today = now;
+    });
   }
 
   void _prevMonth() {
