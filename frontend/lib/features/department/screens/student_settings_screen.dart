@@ -45,7 +45,7 @@ class _StudentSettingsScreenState extends ConsumerState<StudentSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final studentsAsync = ref.watch(departmentStudentsProvider(null));
-    if (studentsAsync.isLoading) {
+    if (studentsAsync.isLoading && !studentsAsync.hasValue) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     if (studentsAsync.hasError) {
