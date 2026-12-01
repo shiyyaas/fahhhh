@@ -21,15 +21,12 @@ class DepartmentRepository {
   }
 
   Future<List<DepartmentClass>> getClasses() async {
-    final response = await _apiClient.get(ApiEndpoints.batches);
-    final data = response.data;
-    if (data is! Map || data['success'] != true) {
-      throw Exception(_responseMessage(data, 'Unable to load batches'));
-    }
-    if (data['batches'] is! List) {
-      throw const FormatException('Invalid batches response');
-    }
-    return (data['batches'] as List)
+    final batches = await _apiClient.getAllPages(
+      ApiEndpoints.batches,
+      listKey: 'batches',
+      errorMessage: 'Unable to load batches',
+    );
+    return batches
         .map((item) => DepartmentClass.fromJson(item as Map<String, dynamic>))
         .toList();
   }
