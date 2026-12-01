@@ -79,29 +79,46 @@ class _SubjectDetailsScreenState extends ConsumerState<SubjectDetailsScreen> {
     final studentsAsync = ref.watch(
       departmentStudentsProvider(widget.className),
     );
+    final backHeader = AppBackHeader(
+      title: widget.subjectName,
+      subtitle: widget.className,
+      onBack: () => context.pop(),
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+    );
     if (studentsAsync.isLoading) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     if (studentsAsync.hasError) {
       return Scaffold(
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'Unable to load students: ${studentsAsync.error}',
-                  textAlign: TextAlign.center,
-                ),
-                TextButton(
-                  onPressed: () => ref.invalidate(
-                    departmentStudentsProvider(widget.className),
+        body: AppScreenScaffold(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: 8),
+              backHeader,
+              Expanded(
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Unable to load students: ${studentsAsync.error}',
+                          textAlign: TextAlign.center,
+                        ),
+                        TextButton(
+                          onPressed: () => ref.invalidate(
+                            departmentStudentsProvider(widget.className),
+                          ),
+                          child: const Text('Retry'),
+                        ),
+                      ],
+                    ),
                   ),
-                  child: const Text('Retry'),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       );
@@ -134,12 +151,7 @@ class _SubjectDetailsScreenState extends ConsumerState<SubjectDetailsScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const SizedBox(height: 8),
-              AppBackHeader(
-                title: widget.subjectName,
-                subtitle: widget.className,
-                onBack: () => context.pop(),
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-              ),
+              backHeader,
               const SizedBox(height: 10),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 29),
