@@ -106,28 +106,47 @@ class _GenerateReportScreenState extends ConsumerState<GenerateReportScreen> {
         '';
 
     final studentsAsync = ref.watch(departmentStudentsProvider(classId));
+    final backHeader = AppBackHeader(
+      title: 'Attendance Report',
+      subtitle: 'View Attendance Analysis',
+      onBack: () {
+        if (context.mounted) context.pop();
+      },
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+    );
     if (studentsAsync.isLoading) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     if (studentsAsync.hasError) {
       return Scaffold(
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'Unable to load class roster: ${studentsAsync.error}',
-                  textAlign: TextAlign.center,
+        body: AppScreenScaffold(
+          child: Column(
+            children: [
+              const SizedBox(height: 8),
+              backHeader,
+              Expanded(
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Unable to load class roster: ${studentsAsync.error}',
+                          textAlign: TextAlign.center,
+                        ),
+                        TextButton(
+                          onPressed: () => ref.invalidate(
+                            departmentStudentsProvider(classId),
+                          ),
+                          child: const Text('Retry'),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-                TextButton(
-                  onPressed: () =>
-                      ref.invalidate(departmentStudentsProvider(classId)),
-                  child: const Text('Retry'),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       );
@@ -169,14 +188,7 @@ class _GenerateReportScreenState extends ConsumerState<GenerateReportScreen> {
         child: Column(
           children: [
             const SizedBox(height: 8),
-            AppBackHeader(
-              title: 'Attendance Report',
-              subtitle: 'View Attendance Analysis',
-              onBack: () {
-                if (context.mounted) context.pop();
-              },
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-            ),
+            backHeader,
             const SizedBox(height: 14),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 26),
