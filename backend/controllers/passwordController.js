@@ -1,4 +1,3 @@
-
 const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
 const User = require("../models/User");
@@ -11,9 +10,10 @@ const genericResponse = {
 
 exports.forgotPassword = async (req, res) => {
   try {
+    const body = req.body ?? {};
     const email =
-      typeof req.body.email === "string"
-        ? req.body.email.toLowerCase().trim()
+      typeof body.email === "string"
+        ? body.email.toLowerCase().trim()
         : "";
 
     if (!email || email.length > 254 ||
@@ -46,11 +46,11 @@ exports.forgotPassword = async (req, res) => {
     const resetBaseUrl = process.env.RESET_PASSWORD_URL;
 
     if (!resetBaseUrl) {
-    throw new Error("RESET_PASSWORD_URL is missing from .env");
+      throw new Error("RESET_PASSWORD_URL is missing from .env");
     }
 
     const resetUrl =
-    `${resetBaseUrl}?token=${encodeURIComponent(resetToken)}`;
+      `${resetBaseUrl}?token=${encodeURIComponent(resetToken)}`;
 
     try {
       await transporter.sendMail({
@@ -91,7 +91,7 @@ exports.forgotPassword = async (req, res) => {
 
 exports.resetPassword = async (req, res) => {
   try {
-    const { token, newPassword } = req.body;
+    const { token, newPassword } = req.body ?? {};
 
     if (
       typeof token !== "string" ||
@@ -132,6 +132,7 @@ exports.resetPassword = async (req, res) => {
     }
 
     user.password = await bcrypt.hash(newPassword, 12);
+    user.tokenVersion = (typeof user.tokenVersion === "number" ? user.tokenVersion : 0) + 1;
     user.resetPasswordToken = null;
     user.resetPasswordExpires = null;
 

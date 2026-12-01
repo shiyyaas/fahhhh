@@ -45,6 +45,32 @@ class _StudentSettingsScreenState extends ConsumerState<StudentSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final studentsAsync = ref.watch(departmentStudentsProvider(null));
+    if (studentsAsync.isLoading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (studentsAsync.hasError) {
+      return Scaffold(
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Unable to load students: ${studentsAsync.error}',
+                  textAlign: TextAlign.center,
+                ),
+                TextButton(
+                  onPressed: () =>
+                      ref.invalidate(departmentStudentsProvider(null)),
+                  child: const Text('Retry'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     final allStudents = studentsAsync.value ?? [];
 
     final query = _query.trim().toLowerCase();

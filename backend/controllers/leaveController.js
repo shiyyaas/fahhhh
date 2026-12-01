@@ -5,6 +5,7 @@ const Batch = require("../models/Batch");
 const User = require("../models/User");
 const Student = require("../models/Student");
 const Teacher = require("../models/Teacher");
+const { paginateQuery } = require("../utils/pagination");
 
 const findProfileByEmail = async (Model, email, select) => {
     const escapedEmail = email.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -51,7 +52,7 @@ const resolveApplicantDepartment = async (leave) => {
 // Apply Leave
 exports.applyLeave = async (req, res) => {
     try {
-        const { reason, fromDate, toDate } = req.body;
+        const { reason, fromDate, toDate } = req.body ?? {};
         const start = new Date(fromDate);
         const end = new Date(toDate);
         if (!reason || !String(reason).trim() || !Number.isFinite(start.getTime()) ||
@@ -78,12 +79,15 @@ exports.applyLeave = async (req, res) => {
             });
         }
 
+        const initialStatus = req.user.role === "TEACHER" ? "PENDING_HOD" : "PENDING_TEACHER";
+
         const leave = await Leave.create({
             applicantId: profile._id,
             applicantType: req.user.role,
             reason: String(reason).trim(),
             fromDate: start,
-            toDate: end
+            toDate: end,
+            status: initialStatus
         });
 
         const dateRange = `${start.toISOString().slice(0, 10)} to ${end.toISOString().slice(0, 10)}`;
@@ -113,13 +117,13 @@ exports.applyLeave = async (req, res) => {
             );
         }
 
-        res.status(201).json({
+        return res.status(201).json({
             success: true,
             message: "Leave applied successfully",
             leave
         });
     } catch (error) {
-        res.status(500).json({
+        return res.status(500).json({
             success: false,
             message: "Unable to apply for leave"
         });
@@ -192,7 +196,12 @@ exports.getLeaves = async (req, res) => {
             filter = { applicantId: profile._id };
         }
 
-        const leaves = await Leave.find(filter).sort({ createdAt: -1 });
+        const { items: leaves, pagination } = await paginateQuery(
+            Leave,
+            filter,
+            (query) => query.sort({ createdAt: -1 }),
+            req.query
+        );
 
         const studentApplicantIds = leaves
             .filter((l) => l.applicantType === "STUDENT")
@@ -231,12 +240,16 @@ exports.getLeaves = async (req, res) => {
             return obj;
         });
 
-        res.status(200).json({
+        return res.status(200).json({
             success: true,
+            page: pagination.page,
+            limit: pagination.limit,
+            total: pagination.total,
+            totalPages: pagination.totalPages,
             leaves: enrichedLeaves
         });
     } catch (error) {
-        res.status(500).json({
+        return res.status(500).json({
             success: false,
             message: "Unable to retrieve leave requests"
         });
@@ -246,23 +259,25 @@ exports.getLeaves = async (req, res) => {
 // Teacher Recommendation
 exports.recommendLeave = async (req, res) => {
     try {
-        const leave = await Leave.findById(req.params.id);
+        const leave = await Leave.findOneAndUpdate(
+            { _id: req.params.id, status: "PENDING_TEACHER" },
+            { $set: { teacherApproval: true, status: "PENDING_HOD" } },
+            { new: true }
+        );
+
         if (!leave) {
-            return res.status(404).json({
-                success: false,
-                message: "Leave not found"
-            });
-        }
-        if (leave.status !== "PENDING_TEACHER") {
-            return res.status(400).json({
+            const existing = await Leave.findById(req.params.id).select("status");
+            if (!existing) {
+                return res.status(404).json({
+                    success: false,
+                    message: "Leave not found"
+                });
+            }
+            return res.status(409).json({
                 success: false,
                 message: "Only pending teacher leaves can be recommended"
             });
         }
-
-        leave.teacherApproval = true;
-        leave.status = "PENDING_HOD";
-        await leave.save();
 
         await Notification.create({
             recipientId: leave.applicantId,
@@ -280,13 +295,13 @@ exports.recommendLeave = async (req, res) => {
             );
         }
 
-        res.status(200).json({
+        return res.status(200).json({
             success: true,
             message: "Leave recommended to HOD",
             leave
         });
     } catch (error) {
-        res.status(500).json({
+        return res.status(500).json({
             success: false,
             message: "Internal server error"
         });
@@ -296,18 +311,25 @@ exports.recommendLeave = async (req, res) => {
 // HOD Approval
 exports.approveLeave = async (req, res) => {
     try {
-        const leave = await Leave.findById(req.params.id);
+        const leave = await Leave.findOneAndUpdate(
+            { _id: req.params.id, status: "PENDING_HOD" },
+            { $set: { hodApproval: true, status: "APPROVED", approvedBy: req.user.userId } },
+            { new: true }
+        );
+
         if (!leave) {
-            return res.status(404).json({
+            const existing = await Leave.findById(req.params.id).select("status");
+            if (!existing) {
+                return res.status(404).json({
+                    success: false,
+                    message: "Leave not found"
+                });
+            }
+            return res.status(409).json({
                 success: false,
-                message: "Leave not found"
+                message: "Only leaves pending HOD approval can be approved"
             });
         }
-
-        leave.hodApproval = true;
-        leave.status = "APPROVED";
-        leave.approvedBy = req.user.userId;
-        await leave.save();
 
         await Notification.create({
             recipientId: leave.applicantId,
@@ -316,13 +338,13 @@ exports.approveLeave = async (req, res) => {
             message: "Your leave request has been approved by HOD."
         });
 
-        res.status(200).json({
+        return res.status(200).json({
             success: true,
             message: "Leave approved",
             leave
         });
     } catch (error) {
-        res.status(500).json({
+        return res.status(500).json({
             success: false,
             message: "Internal server error"
         });
@@ -332,17 +354,25 @@ exports.approveLeave = async (req, res) => {
 // Reject Leave
 exports.rejectLeave = async (req, res) => {
     try {
-        const leave = await Leave.findById(req.params.id);
+        const leave = await Leave.findOneAndUpdate(
+            { _id: req.params.id, status: { $in: ["PENDING_TEACHER", "PENDING_HOD"] } },
+            { $set: { status: "REJECTED", approvedBy: req.user.userId } },
+            { new: true }
+        );
+
         if (!leave) {
-            return res.status(404).json({
+            const existing = await Leave.findById(req.params.id).select("status");
+            if (!existing) {
+                return res.status(404).json({
+                    success: false,
+                    message: "Leave not found"
+                });
+            }
+            return res.status(409).json({
                 success: false,
-                message: "Leave not found"
+                message: "Only pending leaves can be rejected"
             });
         }
-
-        leave.status = "REJECTED";
-        leave.approvedBy = req.user.userId;
-        await leave.save();
 
         await Notification.create({
             recipientId: leave.applicantId,
@@ -351,13 +381,13 @@ exports.rejectLeave = async (req, res) => {
             message: "Your leave request has been rejected by HOD."
         });
 
-        res.status(200).json({
+        return res.status(200).json({
             success: true,
             message: "Leave rejected",
             leave
         });
     } catch (error) {
-        res.status(500).json({
+        return res.status(500).json({
             success: false,
             message: "Internal server error"
         });

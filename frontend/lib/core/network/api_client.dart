@@ -1,15 +1,22 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'api_endpoints.dart';
 import '../../features/auth/providers/auth_provider.dart';
 
 class ApiClient {
   final Dio dio;
   final SharedPreferences? _prefs;
+  final FlutterSecureStorage _secureStorage;
 
-  ApiClient({SharedPreferences? prefs, Dio? customDio})
+  ApiClient({
+    SharedPreferences? prefs,
+    Dio? customDio,
+    FlutterSecureStorage? secureStorage,
+  })
     : _prefs = prefs,
+      _secureStorage = secureStorage ?? const FlutterSecureStorage(),
       dio =
           customDio ??
           Dio(
@@ -25,15 +32,26 @@ class ApiClient {
           ) {
     dio.interceptors.add(
       InterceptorsWrapper(
-        onRequest: (options, handler) {
-          final token = _prefs?.getString('auth_token');
+        onRequest: (options, handler) async {
+          String? storedToken;
+          try {
+            storedToken = await _secureStorage.read(key: 'auth_token');
+          } catch (_) {}
+          final token = storedToken ?? _prefs?.getString('auth_token');
           if (token != null && token.isNotEmpty) {
             options.headers['Authorization'] = 'Bearer $token';
           }
           return handler.next(options);
         },
-        onError: (DioException error, handler) {
-          // Can hook global 401 handling or custom error wrapping here
+        onError: (DioException error, handler) async {
+          if (error.response?.statusCode == 401) {
+            try {
+              await _secureStorage.delete(key: 'auth_token');
+            } catch (_) {}
+            await _prefs?.remove('auth_token');
+            await _prefs?.remove('auth_session_active');
+            await _prefs?.remove('cached_user_profile');
+          }
           return handler.next(error);
         },
       ),

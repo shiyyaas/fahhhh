@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../features/auth/providers/auth_provider.dart';
+import '../../features/auth/models/auth_state.dart';
 
 // Screens
 import '../../features/auth/screens/splash_screen.dart';
@@ -36,8 +38,22 @@ import '../../features/department/screens/teacher_attendance_history_screen.dart
 import '../../features/profile/screens/attendance_history_screen.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
+  final authState = ref.watch(authNotifierProvider);
   return GoRouter(
     initialLocation: '/',
+    redirect: (context, state) {
+      final unauthenticated = authState is! Authenticated;
+      final location = state.uri.path;
+      if (unauthenticated &&
+          location != '/login' &&
+          location != '/') {
+        return '/login';
+      }
+      if (!unauthenticated && location == '/login') {
+        return '/home';
+      }
+      return null;
+    },
     routes: [
       GoRoute(path: '/', builder: (context, state) => const SplashScreen()),
       GoRoute(path: '/login', builder: (context, state) => const LoginPage()),

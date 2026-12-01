@@ -1,0 +1,916 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const http = require("node:http");
+const { after, before, beforeEach, test } = require("node:test");
+const Module = require("node:module");
+const jwt = require("jsonwebtoken");
+const bcrypt = require("bcryptjs");
+
+process.env.JWT_SECRET = "audit-fixes-test-secret-key-32-bytes";
+
+const ids = {
+  hodUser: "660000000000000000000001",
+  teacherUser: "660000000000000000000002",
+  studentUser: "660000000000000000000003",
+  teacher: "660000000000000000000011",
+  teacher2: "660000000000000000000012",
+  student: "660000000000000000000021",
+  department: "660000000000000000000031",
+  otherDepartment: "660000000000000000000032",
+  batch: "660000000000000000000041",
+  subject: "660000000000000000000051",
+  leave: "660000000000000000000061",
+  timetable: "660000000000000000000071",
+};
+
+const passwordHash = bcrypt.hashSync("Password@123", 4);
+
+let users = [];
+let teachers = [];
+let students = [];
+let batches = [];
+let departments = [];
+let subjects = [];
+let leaves = [];
+let notifications = [];
+let attendanceRows = [];
+let timetableRows = [];
+let failNextUserCreate = false;
+let subjectFindCalls = 0;
+
+const clone = (v) => (v == null ? v : structuredClone(v));
+
+const matchesEmail = (filterVal, docVal) => {
+  if (!filterVal) return true;
+  if (filterVal instanceof RegExp) return filterVal.test(docVal || "");
+  return String(filterVal).toLowerCase() === String(docVal || "").toLowerCase();
+};
+
+const matches = (doc, filter = {}) => {
+  if (!filter || Object.keys(filter).length === 0) return true;
+  if (filter.$or) {
+    return filter.$or.some((sub) => matches(doc, sub));
+  }
+  return Object.entries(filter).every(([k, v]) => {
+    if (k === "_id" && v && typeof v === "object" && v.$ne) {
+      return String(doc._id) !== String(v.$ne);
+    }
+    if (v && typeof v === "object" && "$in" in v) {
+      const docVal = doc[k];
+      if (Array.isArray(docVal)) {
+        return docVal.some((item) => v.$in.some((target) => String(target) === String(item)));
+      }
+      return v.$in.some((target) => String(target) === String(docVal));
+    }
+    if (v instanceof RegExp) {
+      return v.test(String(doc[k] || ""));
+    }
+    if (Array.isArray(doc[k])) {
+      return doc[k].some((item) => String(item) === String(v));
+    }
+    if (v && typeof v === "object" && "$gt" in v) {
+      return new Date(doc[k]) > new Date(v.$gt);
+    }
+    return String(doc[k]) === String(v);
+  });
+};
+
+const makeChain = (arrOrItem, isArray = false) => {
+  const chain = {
+    _data: clone(arrOrItem),
+    select() { return chain; },
+    populate() {
+      if (!isArray && chain._data && chain._data.batch && chain._data.subject && chain._data.teacher) {
+        chain._data = {
+          ...chain._data,
+          batch: { _id: ids.batch, batchName: "2024-2028", department: "Computer Science" },
+          subject: { _id: ids.subject, subjectName: "Algorithms", subjectCode: "CS201" },
+          teacher: { _id: ids.teacher, teacherName: "Dr. Ada", employeeId: "EMP01" },
+        };
+      }
+      return chain;
+    },
+    sort() { return chain; },
+    lean() { return chain; },
+    skip(n) {
+      if (Array.isArray(chain._data)) chain._data = chain._data.slice(n);
+      return chain;
+    },
+    limit(n) {
+      if (Array.isArray(chain._data)) chain._data = chain._data.slice(0, n);
+      return chain;
+    },
+    distinct(field) {
+      const arr = Array.isArray(chain._data) ? chain._data : [];
+      return Promise.resolve(arr.map((item) => item[field]));
+    },
+    then(resolve, reject) {
+      if (chain._data && !Array.isArray(chain._data) && typeof chain._data === "object") {
+        chain._data.toObject = () => {
+          const copy = { ...chain._data };
+          delete copy.toObject;
+          delete copy.save;
+          return copy;
+        };
+      }
+      return Promise.resolve(chain._data).then(resolve, reject);
+    },
+  };
+  return chain;
+};
+
+const withSave = (collection, doc) => {
+  const editable = clone(doc);
+  editable.save = async () => {
+    const idx = collection.findIndex((d) => String(d._id) === String(editable._id));
+    const clean = { ...editable };
+    delete clean.save;
+    delete clean.toObject;
+    if (idx >= 0) collection[idx] = clean;
+    return clean;
+  };
+  editable.toObject = () => {
+    const clean = { ...editable };
+    delete clean.save;
+    delete clean.toObject;
+    return clean;
+  };
+  return editable;
+};
+
+const mocks = {
+  "../config/db": async () => {},
+  "./config/db": async () => {},
+  "../models/User": {
+    findById(id) {
+      const u = users.find((x) => String(x._id) === String(id)) || null;
+      if (!u) return makeChain(null);
+      const editable = withSave(users, u);
+      return {
+        select() { return Promise.resolve(editable); },
+        then(resolve, reject) { return Promise.resolve(editable).then(resolve, reject); },
+      };
+    },
+    findOne(filter = {}) {
+      const found = users.find((u) => {
+        if (filter.email && !matchesEmail(filter.email, u.email)) return false;
+        if (filter._id && filter._id.$ne && String(u._id) === String(filter._id.$ne)) return false;
+        if (filter.resetPasswordToken && u.resetPasswordToken !== filter.resetPasswordToken) return false;
+        if (filter.isActive !== undefined && u.isActive !== filter.isActive) return false;
+        if (filter.resetPasswordExpires && filter.resetPasswordExpires.$gt && !(new Date(u.resetPasswordExpires) > filter.resetPasswordExpires.$gt)) return false;
+        return true;
+      }) || null;
+      if (!found) return makeChain(null);
+      const editable = withSave(users, found);
+      return {
+        select() { return Promise.resolve(editable); },
+        then(resolve, reject) { return Promise.resolve(editable).then(resolve, reject); },
+      };
+    },
+    find(filter = {}) {
+      return makeChain(users.filter((u) => matches(u, filter)), true);
+    },
+    async create(data) {
+      if (failNextUserCreate) {
+        failNextUserCreate = false;
+        throw new Error("Simulated User insert failure");
+      }
+      const doc = { _id: `6600000000000000000009${users.length + 1}`, tokenVersion: 0, isActive: true, ...data };
+      users.push(doc);
+      return withSave(users, doc);
+    },
+    async findByIdAndUpdate(id, update) {
+      const idx = users.findIndex((u) => String(u._id) === String(id));
+      if (idx < 0) return null;
+      users[idx] = { ...users[idx], ...(update.$set || update) };
+      return withSave(users, users[idx]);
+    },
+    async findOneAndUpdate(filter, update) {
+      const idx = users.findIndex((u) => matches(u, filter));
+      if (idx < 0) return null;
+      users[idx] = { ...users[idx], ...(update.$set || update) };
+      return withSave(users, users[idx]);
+    },
+    async findOneAndDelete(filter) {
+      const idx = users.findIndex((u) => matches(u, filter));
+      if (idx < 0) return null;
+      return users.splice(idx, 1)[0];
+    },
+  },
+  "../models/Teacher": {
+    findById(id) {
+      const t = teachers.find((x) => String(x._id) === String(id)) || null;
+      return makeChain(t);
+    },
+    findOne(filter = {}) {
+      const found = teachers.find((t) => matches(t, filter)) || null;
+      return makeChain(found);
+    },
+    find(filter = {}) {
+      return makeChain(teachers.filter((t) => matches(t, filter)), true);
+    },
+    async countDocuments(filter = {}) {
+      return teachers.filter((t) => matches(t, filter)).length;
+    },
+    async exists(filter = {}) {
+      return teachers.some((t) => matches(t, filter));
+    },
+    async create(data) {
+      const doc = { _id: `6600000000000000000008${teachers.length + 1}`, ...data };
+      teachers.push(doc);
+      return withSave(teachers, doc);
+    },
+    findByIdAndUpdate(id, update) {
+      const idx = teachers.findIndex((t) => String(t._id) === String(id));
+      if (idx < 0) return makeChain(null);
+      teachers[idx] = { ...teachers[idx], ...(update.$set || update) };
+      return makeChain(teachers[idx]);
+    },
+    async findOneAndUpdate(filter, update) {
+      const idx = teachers.findIndex((t) => matches(t, filter));
+      if (idx < 0) return null;
+      teachers[idx] = { ...teachers[idx], ...(update.$set || update) };
+      return clone(teachers[idx]);
+    },
+    async findByIdAndDelete(id) {
+      const idx = teachers.findIndex((t) => String(t._id) === String(id));
+      if (idx < 0) return null;
+      return teachers.splice(idx, 1)[0];
+    },
+  },
+  "../models/Student": {
+    findById(id) {
+      const s = students.find((x) => String(x._id) === String(id)) || null;
+      return makeChain(s);
+    },
+    findOne(filter = {}) {
+      const found = students.find((s) => matches(s, filter)) || null;
+      return makeChain(found);
+    },
+    find(filter = {}) {
+      return makeChain(students.filter((s) => matches(s, filter)), true);
+    },
+    async countDocuments(filter = {}) {
+      return students.filter((s) => matches(s, filter)).length;
+    },
+    async exists(filter = {}) {
+      return students.some((s) => matches(s, filter));
+    },
+    async create(data) {
+      const doc = { _id: `6600000000000000000007${students.length + 1}`, ...data };
+      students.push(doc);
+      return withSave(students, doc);
+    },
+    async findByIdAndUpdate(id, update) {
+      const idx = students.findIndex((s) => String(s._id) === String(id));
+      if (idx < 0) return null;
+      students[idx] = { ...students[idx], ...(update.$set || update) };
+      return withSave(students, students[idx]);
+    },
+    async findOneAndUpdate(filter, update) {
+      const idx = students.findIndex((s) => matches(s, filter));
+      if (idx < 0) return null;
+      students[idx] = { ...students[idx], ...(update.$set || update) };
+      return clone(students[idx]);
+    },
+    async findByIdAndDelete(id) {
+      const idx = students.findIndex((s) => String(s._id) === String(id));
+      if (idx < 0) return null;
+      return students.splice(idx, 1)[0];
+    },
+  },
+  "../models/Batch": {
+    findById(id) {
+      const b = batches.find((x) => String(x._id) === String(id)) || null;
+      return makeChain(b);
+    },
+    findOne(filter = {}) {
+      const found = batches.find((b) => matches(b, filter)) || null;
+      return makeChain(found);
+    },
+    find(filter = {}) {
+      return makeChain(batches.filter((b) => matches(b, filter)), true);
+    },
+    async countDocuments(filter = {}) {
+      return batches.filter((b) => matches(b, filter)).length;
+    },
+    async exists(filter = {}) {
+      return batches.some((b) => matches(b, filter));
+    },
+    async create(data) {
+      const doc = { _id: `6600000000000000000004${batches.length + 1}`, isActive: true, ...data };
+      batches.push(doc);
+      return clone(doc);
+    },
+    async updateMany(filter, update) {
+      for (let i = 0; i < batches.length; i++) {
+        if (matches(batches[i], filter)) {
+          batches[i] = { ...batches[i], ...(update.$set || update) };
+        }
+      }
+    },
+  },
+  "../models/Department": {
+    findById(id) {
+      const d = departments.find((x) => String(x._id) === String(id)) || null;
+      return makeChain(d);
+    },
+    findOne(filter = {}) {
+      const found = departments.find((d) => matches(d, filter)) || null;
+      return makeChain(found);
+    },
+    find(filter = {}) {
+      return makeChain(departments.filter((d) => matches(d, filter)), true);
+    },
+    async countDocuments(filter = {}) {
+      return departments.filter((d) => matches(d, filter)).length;
+    },
+    async create(data) {
+      const doc = { _id: `6600000000000000000003${departments.length + 1}`, ...data };
+      departments.push(doc);
+      return clone(doc);
+    },
+    async findByIdAndDelete(id) {
+      const idx = departments.findIndex((d) => String(d._id) === String(id));
+      if (idx < 0) return null;
+      return departments.splice(idx, 1)[0];
+    },
+  },
+  "../models/Subject": {
+    findOne(filter = {}) {
+      return makeChain(subjects.find((s) => matches(s, filter)) || null);
+    },
+    find(filter = {}) {
+      subjectFindCalls += 1;
+      return makeChain(subjects.filter((s) => matches(s, filter)), true);
+    },
+    async countDocuments(filter = {}) {
+      return subjects.filter((s) => matches(s, filter)).length;
+    },
+    async exists(filter = {}) {
+      return subjects.some((s) => matches(s, filter));
+    },
+    async updateMany(filter, update) {
+      if (update.$pull && update.$pull.teachers) {
+        const pulled = String(update.$pull.teachers);
+        for (const s of subjects) {
+          if (matches(s, filter)) {
+            s.teachers = (s.teachers || []).filter((id) => String(id) !== pulled);
+          }
+        }
+      }
+    },
+    async findByIdAndDelete(id) {
+      const idx = subjects.findIndex((s) => String(s._id) === String(id));
+      if (idx < 0) return null;
+      return subjects.splice(idx, 1)[0];
+    },
+  },
+  "../models/Timetable": {
+    findOne(filter = {}) {
+      return makeChain(timetableRows.find((t) => matches(t, filter)) || null);
+    },
+    findById(id) {
+      return makeChain(timetableRows.find((t) => String(t._id) === String(id)) || null);
+    },
+    async create(data) {
+      const doc = { _id: ids.timetable, isActive: true, ...data };
+      timetableRows.push(doc);
+      return clone(doc);
+    },
+    async deleteMany(filter = {}) {
+      timetableRows = timetableRows.filter((t) => !matches(t, filter));
+    },
+  },
+  "../models/Attendance": {
+    find(filter = {}) {
+      return makeChain(attendanceRows.filter((a) => matches(a, filter)), true);
+    },
+    async countDocuments(filter = {}) {
+      return attendanceRows.filter((a) => matches(a, filter)).length;
+    },
+    async deleteMany(filter = {}) {
+      attendanceRows = attendanceRows.filter((a) => !matches(a, filter));
+    },
+    async aggregate(pipeline) {
+      const inIds = pipeline[0]?.$match?.student?.$in?.map((x) => String(x)) || [];
+      return inIds.map((sid) => {
+        const rows = attendanceRows.filter((a) => String(a.student) === sid);
+        return {
+          _id: sid,
+          totalClasses: rows.length,
+          presentClasses: rows.filter((r) => r.status === "Present").length,
+          lateClasses: rows.filter((r) => r.status === "Late").length,
+          absentClasses: rows.filter((r) => r.status === "Absent").length,
+        };
+      });
+    },
+  },
+  "../models/Leave": {
+    async create(data) {
+      const doc = {
+        _id: `6600000000000000000006${leaves.length + 1}`,
+        status: "PENDING_TEACHER",
+        teacherApproval: false,
+        hodApproval: false,
+        approvedBy: null,
+        ...data,
+      };
+      leaves.push(doc);
+      return clone(doc);
+    },
+    find(filter = {}) {
+      return makeChain(leaves.filter((l) => matches(l, filter)), true);
+    },
+    findById(id) {
+      return makeChain(leaves.find((l) => String(l._id) === String(id)) || null);
+    },
+    async findOneAndUpdate(filter, update) {
+      const idx = leaves.findIndex((l) => matches(l, filter));
+      if (idx < 0) return null;
+      leaves[idx] = { ...leaves[idx], ...(update.$set || update) };
+      return clone(leaves[idx]);
+    },
+    async deleteMany(filter = {}) {
+      leaves = leaves.filter((l) => !matches(l, filter));
+    },
+  },
+  "../models/Notification": {
+    async create(data) {
+      const doc = { _id: `6600000000000000000005${notifications.length + 1}`, isRead: false, ...data };
+      notifications.push(doc);
+      return clone(doc);
+    },
+    async insertMany(docs) {
+      const created = docs.map((d, i) => ({
+        _id: `6600000000000000000005${notifications.length + i + 1}`,
+        isRead: false,
+        ...d,
+      }));
+      notifications.push(...created);
+      return clone(created);
+    },
+    find(filter = {}) {
+      return makeChain(notifications.filter((n) => matches(n, filter)), true);
+    },
+    async countDocuments(filter = {}) {
+      return notifications.filter((n) => matches(n, filter)).length;
+    },
+    async deleteMany(filter = {}) {
+      notifications = notifications.filter((n) => !matches(n, filter));
+    },
+  },
+};
+
+const originalLoad = Module._load;
+Module._load = function (request, parent, isMain) {
+  if (
+    parent &&
+    parent.filename.includes(`${path.sep}backend${path.sep}`) &&
+    !parent.filename.includes(`${path.sep}test${path.sep}`) &&
+    mocks[request]
+  ) {
+    return mocks[request];
+  }
+  return originalLoad.call(this, request, parent, isMain);
+};
+
+const app = require("../server");
+const authController = require("../controllers/authController");
+const passwordController = require("../controllers/passwordController");
+const teacherController = require("../controllers/teacherController");
+const studentController = require("../controllers/studentController");
+const leaveController = require("../controllers/leaveController");
+const batchController = require("../controllers/batchController");
+const subjectController = require("../controllers/subjectController");
+const departmentController = require("../controllers/departmentController");
+const timetableController = require("../controllers/timetableController");
+const dashboardController = require("../controllers/dashboardController");
+const condonationController = require("../controllers/condonationController");
+const { verifyToken } = require("../middleware/authMiddleware");
+const { createRateLimit, resetRateLimits } = require("../middleware/rateLimit");
+const BatchModel = require("../models/Batch");
+
+let server;
+let baseUrl;
+
+before(async () => {
+  server = http.createServer(app);
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  baseUrl = `http://127.0.0.1:${server.address().port}`;
+});
+
+after(async () => {
+  Module._load = originalLoad;
+  if (server) await new Promise((resolve) => server.close(resolve));
+});
+
+const makeRes = () => {
+  const headers = {};
+  return {
+    statusCode: 200,
+    headers,
+    setHeader(k, v) { headers[k.toLowerCase()] = v; },
+    status(c) { this.statusCode = c; return this; },
+    json(b) { this.body = b; return this; },
+  };
+};
+
+beforeEach(() => {
+  resetRateLimits();
+  failNextUserCreate = false;
+  subjectFindCalls = 0;
+
+  users = [
+    { _id: ids.hodUser, name: "HOD User", email: "hod@mescas.org", role: "HOD", department: "Computer Science", password: passwordHash, isActive: true, tokenVersion: 0 },
+    { _id: ids.teacherUser, name: "Dr. Ada", email: "ada@mescas.org", role: "TEACHER", department: "Computer Science", phone: "1111111111", password: passwordHash, isActive: true, tokenVersion: 0 },
+    { _id: ids.studentUser, name: "Student One", email: "student1@mescas.org", role: "STUDENT", department: "Computer Science", phone: "2222222222", password: passwordHash, isActive: true, tokenVersion: 0 },
+  ];
+  teachers = [
+    { _id: ids.teacher, teacherName: "Dr. Ada", employeeId: "EMP01", email: "ada@mescas.org", phoneNo: "1111111111", departments: [ids.department] },
+    { _id: ids.teacher2, teacherName: "Dr. Alan", employeeId: "EMP02", email: "alan@mescas.org", phoneNo: "3333333333", departments: [ids.department] },
+  ];
+  students = [
+    { _id: ids.student, studentName: "Student One", registerNo: "REG001", email: "student1@mescas.org", phoneNo: "2222222222", batchId: ids.batch, department: "Computer Science" },
+  ];
+  departments = [
+    { _id: ids.department, departmentName: "Computer Science", departmentCode: "CS", hodName: "HOD User" },
+    { _id: ids.otherDepartment, departmentName: "Commerce", departmentCode: "COM", hodName: "Comm HOD" },
+  ];
+  batches = [
+    { _id: ids.batch, batchName: "2024-2028", department: "Computer Science", startYear: 2024, endYear: 2028, classTeacher: ids.teacher, isActive: true },
+  ];
+  subjects = [
+    { _id: ids.subject, subjectName: "Algorithms", subjectCode: "CS201", departments: [ids.department], teachers: [ids.teacher], isActive: true },
+  ];
+  leaves = [];
+  notifications = [];
+  attendanceRows = [];
+  timetableRows = [];
+});
+
+test("C2: updateTeacher syncs User email/name/phone, normalizes email, and rejects duplicates with 409", async () => {
+  const dupRes = makeRes();
+  await teacherController.updateTeacher({
+    params: { id: ids.teacher },
+    user: { userId: ids.hodUser, role: "HOD" },
+    body: { email: "student1@mescas.org" },
+  }, dupRes);
+  assert.equal(dupRes.statusCode, 409);
+
+  const dupEmpRes = makeRes();
+  await teacherController.updateTeacher({
+    params: { id: ids.teacher },
+    user: { userId: ids.hodUser, role: "HOD" },
+    body: { employeeId: "EMP02" },
+  }, dupEmpRes);
+  assert.equal(dupEmpRes.statusCode, 409);
+
+  const okRes = makeRes();
+  await teacherController.updateTeacher({
+    params: { id: ids.teacher },
+    user: { userId: ids.hodUser, role: "HOD" },
+    body: { email: "  ADA.NEW@MESCAS.ORG ", teacherName: "Prof. Ada", phoneNo: "9999999999" },
+  }, okRes);
+  assert.equal(okRes.statusCode, 200);
+  assert.equal(okRes.body.teacher.email, "ada.new@mescas.org");
+
+  // User document is synced, so login with new email succeeds and old email fails
+  const oldLogin = makeRes();
+  await authController.login({ body: { email: "ada@mescas.org", password: "Password@123" } }, oldLogin);
+  assert.equal(oldLogin.statusCode, 401);
+
+  const newLogin = makeRes();
+  await authController.login({ body: { email: "ada.new@mescas.org", password: "Password@123" } }, newLogin);
+  assert.equal(newLogin.statusCode, 200);
+  assert.equal(newLogin.body.user.teacherId, ids.teacher);
+  assert.equal(newLogin.body.user.name, "Prof. Ada");
+});
+
+test("H1: self-service PUT /api/auth/profile updates own profile and syncs Student/Teacher", async () => {
+  const token = jwt.sign({ userId: ids.studentUser, role: "STUDENT", tokenVersion: 0 }, process.env.JWT_SECRET);
+
+  const res = await fetch(`${baseUrl}/api/auth/profile`, {
+    method: "PUT",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      userId: ids.hodUser,
+      role: "HOD",
+      name: "Updated Student",
+      phone: "8888888888",
+      email: "student1.new@mescas.org",
+    }),
+  });
+  assert.equal(res.status, 200);
+  const data = await res.json();
+  assert.equal(data.user.role, "STUDENT");
+  assert.equal(data.user.name, "Updated Student");
+  assert.equal(data.user.email, "student1.new@mescas.org");
+  assert.equal(students[0].studentName, "Updated Student");
+  assert.equal(students[0].email, "student1.new@mescas.org");
+  assert.equal(students[0].phoneNo, "8888888888");
+});
+
+test("H3: resetPassword increments tokenVersion and invalidates previously issued JWTs", async () => {
+  const crypto = require("node:crypto");
+  const rawToken = crypto.randomBytes(32).toString("hex");
+  users[2].resetPasswordToken = crypto.createHash("sha256").update(rawToken).digest("hex");
+  users[2].resetPasswordExpires = new Date(Date.now() + 60_000);
+
+  const loginRes = makeRes();
+  await authController.login({ body: { email: "student1@mescas.org", password: "Password@123" } }, loginRes);
+  assert.equal(loginRes.statusCode, 200);
+  const oldJwt = loginRes.body.token;
+
+  // Before reset, oldJwt passes verifyToken
+  let nextBefore = false;
+  await verifyToken({ headers: { authorization: `Bearer ${oldJwt}` } }, makeRes(), () => { nextBefore = true; });
+  assert.equal(nextBefore, true);
+
+  // Reset password
+  const resetRes = makeRes();
+  await passwordController.resetPassword({ body: { token: rawToken, newPassword: "NewPassword@123" } }, resetRes);
+  assert.equal(resetRes.statusCode, 200);
+  assert.equal(users[2].tokenVersion, 1);
+
+  // Old JWT is now rejected with 401
+  const rejectedRes = makeRes();
+  let nextAfter = false;
+  await verifyToken({ headers: { authorization: `Bearer ${oldJwt}` } }, rejectedRes, () => { nextAfter = true; });
+  assert.equal(nextAfter, false);
+  assert.equal(rejectedRes.statusCode, 401);
+});
+
+test("M1: rate limiter isolates users behind same NAT IP and applies per-account exponential backoff", async () => {
+  const limiter = createRateLimit({
+    windowMs: 60_000,
+    maxPerIpEmail: 3,
+    maxPerIp: 50,
+    accountBackoffThreshold: 2,
+    baseBackoffMs: 5_000,
+    maxBackoffMs: 60_000,
+  });
+
+  // 3 attempts for userA from NAT IP 10.0.0.1
+  for (let i = 0; i < 3; i++) {
+    const res = makeRes();
+    let called = false;
+    limiter({ ip: "10.0.0.1", body: { email: "usera@mescas.org" } }, res, () => { called = true; });
+    if (i < 2) assert.equal(called, true);
+    else assert.equal(res.statusCode, 429);
+  }
+
+  // Another student behind the SAME NAT IP 10.0.0.1 is NOT locked out
+  const userBRes = makeRes();
+  let userBCalled = false;
+  limiter({ ip: "10.0.0.1", body: { email: "userb@mescas.org" } }, userBRes, () => { userBCalled = true; });
+  assert.equal(userBCalled, true);
+
+  // Distributed botnet hitting userA from a DIFFERENT IP is still blocked by per-account backoff
+  const botnetRes = makeRes();
+  let botnetCalled = false;
+  limiter({ ip: "198.51.100.42", body: { email: "usera@mescas.org" } }, botnetRes, () => { botnetCalled = true; });
+  assert.equal(botnetCalled, false);
+  assert.equal(botnetRes.statusCode, 429);
+  assert.ok(Number(botnetRes.headers["retry-after"]) >= 1);
+});
+
+test("M2 & M3: leave state machine prevents skipping recommendation, double approval, and approves teacher leaves", async () => {
+  // Student leave starts at PENDING_TEACHER
+  const applyRes = makeRes();
+  await leaveController.applyLeave({
+    user: { userId: ids.studentUser, role: "STUDENT" },
+    body: { reason: "Fever", fromDate: "2026-12-01", toDate: "2026-12-02" },
+  }, applyRes);
+  assert.equal(applyRes.statusCode, 201);
+  const leaveId = applyRes.body.leave._id;
+  assert.equal(applyRes.body.leave.status, "PENDING_TEACHER");
+
+  // Cannot approve directly without teacher recommendation -> 409
+  const skipRes = makeRes();
+  await leaveController.approveLeave({ params: { id: leaveId }, user: { userId: ids.hodUser, role: "HOD" } }, skipRes);
+  assert.equal(skipRes.statusCode, 409);
+
+  // Recommend -> PENDING_HOD
+  const recRes = makeRes();
+  await leaveController.recommendLeave({ params: { id: leaveId }, user: { userId: ids.teacherUser, role: "TEACHER" } }, recRes);
+  assert.equal(recRes.statusCode, 200);
+  assert.equal(recRes.body.leave.status, "PENDING_HOD");
+
+  // Approve -> APPROVED
+  const app1 = makeRes();
+  await leaveController.approveLeave({ params: { id: leaveId }, user: { userId: ids.hodUser, role: "HOD" } }, app1);
+  assert.equal(app1.statusCode, 200);
+
+  // Second approval -> 409 (no duplicate notification)
+  const notifCountBefore = notifications.length;
+  const app2 = makeRes();
+  await leaveController.approveLeave({ params: { id: leaveId }, user: { userId: ids.hodUser, role: "HOD" } }, app2);
+  assert.equal(app2.statusCode, 409);
+  assert.equal(notifications.length, notifCountBefore);
+
+  // Teacher leave starts directly at PENDING_HOD
+  const teacherApply = makeRes();
+  await leaveController.applyLeave({
+    user: { userId: ids.teacherUser, role: "TEACHER" },
+    body: { reason: "Conference", fromDate: "2026-12-05", toDate: "2026-12-06" },
+  }, teacherApply);
+  assert.equal(teacherApply.statusCode, 201);
+  assert.equal(teacherApply.body.leave.status, "PENDING_HOD");
+});
+
+test("M4, M8, M11, L1, L2, L9: server middleware handles missing/malformed bodies, headers, 404 JSON, and auth on /uploads", async () => {
+  // M4: POST with no body / no Content-Type -> 400 (not 500)
+  const noBodyLogin = await fetch(`${baseUrl}/api/auth/login`, { method: "POST" });
+  assert.equal(noBodyLogin.status, 400);
+
+  // L1: Malformed JSON -> 400 JSON
+  const badJson = await fetch(`${baseUrl}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{bad-json",
+  });
+  assert.equal(badJson.status, 400);
+  assert.equal((await badJson.json()).success, false);
+
+  // L1: Non-multipart / missing boundary -> 400 JSON
+  const token = jwt.sign({ userId: ids.studentUser, role: "STUDENT", tokenVersion: 0 }, process.env.JWT_SECRET);
+  const badMultipart = await fetch(`${baseUrl}/api/upload/avatar`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "multipart/form-data",
+    },
+    body: "not-multipart",
+  });
+  assert.equal(badMultipart.status, 400);
+
+  // L2: Unknown route -> 404 JSON
+  const notFound = await fetch(`${baseUrl}/api/non-existent-route`);
+  assert.equal(notFound.status, 404);
+  const nfJson = await notFound.json();
+  assert.equal(nfJson.success, false);
+  assert.equal(nfJson.message, "Route not found");
+
+  // M8: Security headers & no X-Powered-By
+  assert.equal(notFound.headers.get("x-powered-by"), null);
+  assert.equal(notFound.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(notFound.headers.get("x-frame-options"), "DENY");
+  assert.equal(notFound.headers.get("referrer-policy"), "no-referrer");
+  assert.ok(notFound.headers.get("content-security-policy"));
+  assert.ok(notFound.headers.get("permissions-policy"));
+
+  // M11: /uploads requires auth
+  const uploadsUnauth = await fetch(`${baseUrl}/uploads/test.png`);
+  assert.equal(uploadsUnauth.status, 401);
+});
+
+test("M5 & M7: getTeachers avoids N+1 Subject queries and list endpoints return pagination metadata", async () => {
+  const res = makeRes();
+  await teacherController.getTeachers({
+    user: { userId: ids.hodUser, role: "HOD" },
+    query: { page: "1", limit: "1" },
+  }, res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(subjectFindCalls, 1);
+  assert.equal(res.body.teachers.length, 1);
+  assert.equal(res.body.total, 2);
+  assert.equal(res.body.totalPages, 2);
+
+  // condonation limit is capped at 100
+  const condRes = makeRes();
+  await condonationController.getEligibleStudents({
+    user: { userId: ids.hodUser, role: "HOD" },
+    query: { limit: "100000" },
+  }, condRes);
+  assert.equal(condRes.statusCode, 200);
+  assert.equal(condRes.body.limit, 100);
+});
+
+test("M6: createStudent rolls back on User failure and deletes cascade cleanly", async () => {
+  failNextUserCreate = true;
+  const failRes = makeRes();
+  await studentController.createStudent({
+    user: { userId: ids.hodUser, role: "HOD" },
+    body: {
+      studentName: "Rollback Student",
+      registerNo: "REG999",
+      email: "rollback@mescas.org",
+      batchId: ids.batch,
+    },
+  }, failRes);
+  assert.equal(failRes.statusCode, 500);
+  assert.equal(students.some((s) => s.email === "rollback@mescas.org"), false);
+
+  // Cascade delete student
+  attendanceRows.push({ _id: "att1", student: ids.student, subject: ids.subject, batch: ids.batch, status: "Present" });
+  leaves.push({ _id: "lv1", applicantType: "STUDENT", applicantId: ids.student, status: "PENDING_TEACHER" });
+  notifications.push({ _id: "n1", recipientRole: "STUDENT", recipientId: ids.student, title: "Hi", message: "Msg" });
+
+  const delStudentRes = makeRes();
+  await studentController.deleteStudent({ params: { id: ids.student } }, delStudentRes);
+  assert.equal(delStudentRes.statusCode, 200);
+  assert.equal(users.some((u) => u.email === "student1@mescas.org"), false);
+  assert.equal(attendanceRows.length, 0);
+  assert.equal(leaves.length, 0);
+  assert.equal(notifications.length, 0);
+
+  // deleteDepartment blocks when teachers/batches/subjects still exist -> 409
+  const delDeptRes = makeRes();
+  await departmentController.deleteDepartment({ params: { id: ids.department } }, delDeptRes);
+  assert.equal(delDeptRes.statusCode, 409);
+
+  // deleteSubject cascades to attendance & timetable
+  attendanceRows.push({ _id: "att2", student: "other", subject: ids.subject, batch: ids.batch, status: "Absent" });
+  timetableRows.push({ _id: "tt1", subject: ids.subject, batch: ids.batch, teacher: ids.teacher });
+  const delSubRes = makeRes();
+  await subjectController.deleteSubject({ params: { id: ids.subject } }, delSubRes);
+  assert.equal(delSubRes.statusCode, 200);
+  assert.equal(attendanceRows.length, 0);
+  assert.equal(timetableRows.length, 0);
+});
+
+test("M9: Batch names are unique per department, not globally", async () => {
+  // Check Batch schema indexes
+  const indexes = BatchModel.schema.indexes();
+  assert.ok(indexes.some(([keys, opts]) => opts.unique && keys.batchName === 1 && keys.department === 1));
+  assert.equal(BatchModel.schema.path("batchName").options.unique, undefined);
+
+  // Same batchName in Commerce HOD succeeds even though Computer Science already has "2024-2028"
+  users.push({ _id: "660000000000000000000099", role: "HOD", department: "Commerce", isActive: true });
+  const commRes = makeRes();
+  await batchController.createBatch({
+    user: { userId: "660000000000000000000099", role: "HOD" },
+    body: { batchName: "2024-2028", department: "Commerce", startYear: 2024, endYear: 2028 },
+  }, commRes);
+  assert.equal(commRes.statusCode, 201);
+
+  // Duplicate in same department -> 409
+  const dupCsRes = makeRes();
+  await batchController.createBatch({
+    user: { userId: ids.hodUser, role: "HOD" },
+    body: { batchName: "2024-2028", department: "Computer Science", startYear: 2024, endYear: 2028 },
+  }, dupCsRes);
+  assert.equal(dupCsRes.statusCode, 409);
+});
+
+test("M12, L3, L4, L5, L6, L7: dead code removed, validation 400/409, and timetable create returns populated doc", async () => {
+  assert.equal(fs.existsSync(path.join(__dirname, "../controllers/uploadController.js")), false);
+  assert.equal(dashboardController.getDashboardStats, undefined);
+
+  // L3: createStudent without registerNo -> 400
+  const missingReg = makeRes();
+  await studentController.createStudent({
+    user: { userId: ids.hodUser, role: "HOD" },
+    body: { studentName: "No Reg", email: "noreg@mescas.org", batchId: ids.batch },
+  }, missingReg);
+  assert.equal(missingReg.statusCode, 400);
+
+  // L4: duplicate registerNo -> 409 specific message
+  const dupReg = makeRes();
+  await studentController.createStudent({
+    user: { userId: ids.hodUser, role: "HOD" },
+    body: { studentName: "Dup Reg", registerNo: "REG001", email: "new@mescas.org", batchId: ids.batch },
+  }, dupReg);
+  assert.equal(dupReg.statusCode, 409);
+  assert.equal(dupReg.body.message, "Register number already exists");
+
+  // L5: createTimetable returns populated batch/subject/teacher
+  const ttRes = makeRes();
+  await timetableController.createTimetable({
+    user: { userId: ids.hodUser, role: "HOD" },
+    body: {
+      batch: ids.batch,
+      subject: ids.subject,
+      teacher: ids.teacher,
+      day: "Monday",
+      startTime: "09:00",
+      endTime: "10:00",
+    },
+  }, ttRes);
+  assert.equal(ttRes.statusCode, 201);
+  assert.equal(ttRes.body.timetable.batch.batchName, "2024-2028");
+  assert.equal(ttRes.body.timetable.subject.subjectCode, "CS201");
+  assert.equal(ttRes.body.timetable.teacher.teacherName, "Dr. Ada");
+
+  // L7: createDepartment initializes HOD's own department cleanly
+  users.push({ _id: "660000000000000000000088", role: "HOD", department: "Physics", isActive: true });
+  const deptBad = makeRes();
+  await departmentController.createDepartment({
+    user: { userId: "660000000000000000000088", role: "HOD" },
+    body: { departmentName: "Physics" },
+  }, deptBad);
+  assert.equal(deptBad.statusCode, 400);
+
+  const deptOk = makeRes();
+  await departmentController.createDepartment({
+    user: { userId: "660000000000000000000088", role: "HOD" },
+    body: { departmentName: "Physics", departmentCode: "phy", hodName: "Dr. Bohr" },
+  }, deptOk);
+  assert.equal(deptOk.statusCode, 201);
+  assert.equal(deptOk.body.department.departmentCode, "PHY");
+});

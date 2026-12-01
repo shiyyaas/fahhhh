@@ -41,11 +41,6 @@ class DepartmentClassScreen extends ConsumerStatefulWidget {
 class _DepartmentClassScreenState extends ConsumerState<DepartmentClassScreen> {
   int _selectedTab = 0;
 
-  List<DepartmentStudent> get _students {
-    final studentsAsync = ref.watch(departmentStudentsProvider(widget.classId));
-    return studentsAsync.value ?? [];
-  }
-
   List<DepartmentSubject> get _subjects {
     final subjectsAsync = ref.watch(departmentSubjectsProvider);
     return subjectsAsync.value ?? [];
@@ -53,6 +48,7 @@ class _DepartmentClassScreenState extends ConsumerState<DepartmentClassScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final studentsAsync = ref.watch(departmentStudentsProvider(widget.classId));
     return Scaffold(
       body: AppScreenScaffold(
         child: Column(
@@ -86,7 +82,34 @@ class _DepartmentClassScreenState extends ConsumerState<DepartmentClassScreen> {
             const SizedBox(height: 14),
             Expanded(
               child: _selectedTab == 0
-                  ? _StudentsView(students: _students, classId: widget.classId)
+                  ? studentsAsync.when(
+                      loading: () =>
+                          const Center(child: CircularProgressIndicator()),
+                      error: (error, _) => Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'Unable to load class roster: $error',
+                                textAlign: TextAlign.center,
+                              ),
+                              TextButton(
+                                onPressed: () => ref.invalidate(
+                                  departmentStudentsProvider(widget.classId),
+                                ),
+                                child: const Text('Retry'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      data: (students) => _StudentsView(
+                        students: students,
+                        classId: widget.classId,
+                      ),
+                    )
                   : _SubjectsView(subjects: _subjects, classId: widget.classId),
             ),
           ],
@@ -172,25 +195,27 @@ class _StudentsViewState extends State<_StudentsView> {
         ),
         const SizedBox(height: 6),
         Expanded(
-          child: ListView.builder(
-            padding: const EdgeInsets.only(bottom: 30),
-            itemCount: students.length,
-            itemBuilder: (context, index) {
-              final student = students[index];
-              return StudentListTile(
-                student: student,
-                onTap: () {
-                  if (!context.mounted) return;
-                  context.push(
-                    '/student-profile/${Uri.encodeComponent(widget.classId)}/'
-                    '${Uri.encodeComponent(student.rollNumber)}/'
-                    '${Uri.encodeComponent(student.name)}'
-                    '?avatar=${Uri.encodeComponent(student.avatar ?? '')}',
-                  );
-                },
-              );
-            },
-          ),
+          child: students.isEmpty
+              ? const Center(child: Text('No students found for this class.'))
+              : ListView.builder(
+                  padding: const EdgeInsets.only(bottom: 30),
+                  itemCount: students.length,
+                  itemBuilder: (context, index) {
+                    final student = students[index];
+                    return StudentListTile(
+                      student: student,
+                      onTap: () {
+                        if (!context.mounted) return;
+                        context.push(
+                          '/student-profile/${Uri.encodeComponent(widget.classId)}/'
+                          '${Uri.encodeComponent(student.rollNumber)}/'
+                          '${Uri.encodeComponent(student.name)}'
+                          '?avatar=${Uri.encodeComponent(student.avatar ?? '')}',
+                        );
+                      },
+                    );
+                  },
+                ),
         ),
       ],
     );

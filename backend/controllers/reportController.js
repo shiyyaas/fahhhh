@@ -10,6 +10,7 @@ const Teacher = require("../models/Teacher");
 const User = require("../models/User");
 const Department = require("../models/Department");
 const { effectivePresent, attendancePercentage, formatAttendancePercentage } = require("../utils/attendanceCalculations");
+const { computeAttendanceStats } = require("../utils/attendanceStats");
 
 // Student Report
 exports.getStudentReport = async (req, res) => {
@@ -1250,6 +1251,7 @@ exports.downloadDepartmentReport = async (req, res) => {
         const latePolicy = process.env.LATE_AS || "present";
         const batches = await Batch.find({ department: department.departmentName });
         const students = await Student.find({ department: department.departmentName });
+        const statsMap = await computeAttendanceStats(Attendance, students.map((s) => s._id));
 
         const doc = new PDFDocument({ margin: 40, size: "A4" });
         res.setHeader("Content-Type", "application/pdf");
@@ -1306,10 +1308,16 @@ exports.downloadDepartmentReport = async (req, res) => {
             let bDefaulters = 0;
 
             for (const st of batchStudents) {
-                const pres = await Attendance.countDocuments({ student: st._id, status: "Present" });
-                const late = await Attendance.countDocuments({ student: st._id, status: "Late" });
-                const abs = await Attendance.countDocuments({ student: st._id, status: "Absent" });
-                const tot = pres + late + abs;
+                const stStats = statsMap[String(st._id)] || {
+                    presentClasses: 0,
+                    lateClasses: 0,
+                    absentClasses: 0,
+                    totalClasses: 0
+                };
+                const pres = stStats.presentClasses;
+                const late = stStats.lateClasses;
+                const abs = stStats.absentClasses;
+                const tot = stStats.totalClasses || (pres + late + abs);
                 const eff = effectivePresent(pres, late, latePolicy);
                 const pct = tot === 0 ? 0 : attendancePercentage(pres, late, tot, latePolicy);
                 if (pct < 75) bDefaulters++;
@@ -1414,22 +1422,20 @@ exports.downloadDefaultersReport = async (req, res) => {
         }
 
         const latePolicy = process.env.LATE_AS || "present";
+        const statsMap = await computeAttendanceStats(Attendance, students.map((s) => s._id));
         const defaulters = [];
 
         for (const student of students) {
-            const presentClasses = await Attendance.countDocuments({
-                student: student._id,
-                status: "Present"
-            });
-            const lateClasses = await Attendance.countDocuments({
-                student: student._id,
-                status: "Late"
-            });
-            const absentClasses = await Attendance.countDocuments({
-                student: student._id,
-                status: "Absent"
-            });
-            const totalClasses = presentClasses + lateClasses + absentClasses;
+            const stStats = statsMap[String(student._id)] || {
+                presentClasses: 0,
+                lateClasses: 0,
+                absentClasses: 0,
+                totalClasses: 0
+            };
+            const presentClasses = stStats.presentClasses;
+            const lateClasses = stStats.lateClasses;
+            const absentClasses = stStats.absentClasses;
+            const totalClasses = stStats.totalClasses || (presentClasses + lateClasses + absentClasses);
             const percentage = totalClasses === 0
                 ? 0
                 : attendancePercentage(presentClasses, lateClasses, totalClasses, latePolicy);

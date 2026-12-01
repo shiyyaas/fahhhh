@@ -3,7 +3,9 @@ const Batch = require("../models/Batch");
 const Teacher = require("../models/Teacher");
 const Department = require("../models/Department");
 const User = require("../models/User");
+const Student = require("../models/Student");
 const { getDepartmentScope } = require("../utils/departmentScope");
+const { paginateQuery } = require("../utils/pagination");
 
 const validateDepartmentTeacher = async (teacherId, departmentName) => {
     if (!mongoose.Types.ObjectId.isValid(teacherId)) {
@@ -30,7 +32,8 @@ exports.createBatch = async (req, res) => {
             startYear,
             endYear,
             classTeacher
-        } = req.body;
+        } = req.body ?? {};
+
         const creator = await User.findById(req.user.userId)
             .select("role department");
         if (!creator || creator.role !== "HOD" ||
@@ -41,13 +44,23 @@ exports.createBatch = async (req, res) => {
             });
         }
 
-        const existingBatch =
-            await Batch.findOne({ batchName });
-
-        if (existingBatch) {
+        const normalizedBatchName = typeof batchName === "string" ? batchName.trim() : "";
+        if (!normalizedBatchName || !startYear || !endYear) {
             return res.status(400).json({
                 success: false,
-                message: "Batch already exists"
+                message: "Batch name, start year, and end year are required"
+            });
+        }
+
+        const existingBatch = await Batch.findOne({
+            batchName: normalizedBatchName,
+            department
+        });
+
+        if (existingBatch) {
+            return res.status(409).json({
+                success: false,
+                message: "Batch already exists in this department"
             });
         }
 
@@ -64,20 +77,31 @@ exports.createBatch = async (req, res) => {
         }
 
         const batch = await Batch.create({
-            batchName,
+            batchName: normalizedBatchName,
             department,
             startYear,
             endYear,
             classTeacher: resolvedClassTeacher
         });
 
-        res.status(201).json({
+        return res.status(201).json({
             success: true,
             batch
         });
-
     } catch (error) {
-        res.status(500).json({
+        if (error && error.code === 11000) {
+            return res.status(409).json({
+                success: false,
+                message: "Batch already exists in this department"
+            });
+        }
+        if (error && error.name === "ValidationError") {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid batch data"
+            });
+        }
+        return res.status(500).json({
             success: false,
             message: "Internal server error"
         });
@@ -96,27 +120,67 @@ exports.getBatches = async (req, res) => {
         const filter = scope.batchIds
             ? { _id: { $in: scope.batchIds } }
             : { department: { $in: scope.departmentNames } };
-        const batches =
-            await Batch.find(filter)
-                .populate({ path: "classTeacher", select: "teacherName employeeId email" })
-                .sort({ startYear: -1 });
 
-        res.status(200).json({
+        const { items: batches, pagination } = await paginateQuery(
+            Batch,
+            filter,
+            (query) => query
+                .populate({ path: "classTeacher", select: "teacherName employeeId email" })
+                .sort({ startYear: -1 }),
+            req.query
+        );
+
+        return res.status(200).json({
             success: true,
+            page: pagination.page,
+            limit: pagination.limit,
+            total: pagination.total,
+            totalPages: pagination.totalPages,
             batches
         });
-
     } catch (error) {
-        res.status(500).json({
+        return res.status(500).json({
             success: false,
             message: "Internal server error"
         });
     }
 };
 
+exports.getBatchStudents = async (req, res) => {
+    try {
+        const batchId = req.batchRosterScope?.batchId || req.params.id;
+        const batch = await Batch.findById(batchId).select("_id department");
+        if (!batch) {
+            return res.status(404).json({
+                success: false,
+                message: "Batch not found"
+            });
+        }
+
+        const students = await Student.find({
+            batchId: batch._id,
+            department: batch.department
+        })
+            .select("studentName registerNo avatar batchId")
+            .populate({ path: "batchId", select: "batchName" })
+            .sort({ studentName: 1 });
+
+        return res.status(200).json({
+            success: true,
+            students
+        });
+    } catch (error) {
+        return res.status(500).json({
+            success: false,
+            message: "Unable to retrieve batch students"
+        });
+    }
+};
+
 exports.assignClassTeacher = async (req, res) => {
     try {
-        const teacherId = req.body.teacherId || req.body.classTeacher;
+        const body = req.body ?? {};
+        const teacherId = body.teacherId || body.classTeacher;
         if (!teacherId) {
             return res.status(400).json({
                 success: false,
@@ -151,13 +215,13 @@ exports.assignClassTeacher = async (req, res) => {
         batch.classTeacher = check.teacher._id;
         await batch.save();
 
-        res.status(200).json({
+        return res.status(200).json({
             success: true,
             message: "Class teacher assigned successfully",
             batch
         });
     } catch (error) {
-        res.status(500).json({
+        return res.status(500).json({
             success: false,
             message: "Internal server error"
         });
@@ -168,9 +232,7 @@ exports.promoteBatch = async (req, res) => {
     try {
         const user = await User.findById(req.user.userId)
             .select("role department");
-        const batch = await Batch.findById(
-            req.params.id
-        );
+        const batch = await Batch.findById(req.params.id);
 
         if (!batch) {
             return res.status(404).json({
@@ -194,17 +256,15 @@ exports.promoteBatch = async (req, res) => {
         }
 
         batch.currentSemester += 1;
-
         await batch.save();
 
-        res.status(200).json({
+        return res.status(200).json({
             success: true,
             message: "Semester promoted",
             batch
         });
-
     } catch (error) {
-        res.status(500).json({
+        return res.status(500).json({
             success: false,
             message: "Internal server error"
         });

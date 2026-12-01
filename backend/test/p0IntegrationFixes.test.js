@@ -21,6 +21,14 @@ const ids = {
   hodUser: "65f1a0000000000000000301",
   department: "65f1a0000000000000000401",
   batch: "65f1a0000000000000000501",
+  otherBatch: "65f1a0000000000000000502",
+  foreignBatch: "65f1a0000000000000000503",
+  unassignedBatch: "65f1a0000000000000000504",
+  otherBatchStudent: "65f1a0000000000000000105",
+  subject: "65f1a0000000000000000801",
+  invalidSubject: "65f1a0000000000000000802",
+  unassignedSubject: "65f1a0000000000000000803",
+  inactiveSubject: "65f1a0000000000000000804",
   leave: "65f1a0000000000000000601",
 };
 
@@ -37,6 +45,7 @@ const users = [
 const students = [
   { _id: ids.student, studentName: "Student One", registerNo: "BCA2024001", email: "student1@mescas.org", batchId: ids.batch, department: "Computer Science" },
   { _id: ids.otherStudent, studentName: "Student Two", registerNo: "BCA2024002", email: "student2@mescas.org", batchId: ids.batch, department: "Computer Science" },
+  { _id: ids.otherBatchStudent, studentName: "Other Batch Student", registerNo: "BCA2025001", email: "otherbatch@mescas.org", batchId: ids.otherBatch, department: "Computer Science" },
 ];
 
 const teachers = [
@@ -47,12 +56,23 @@ const teachers = [
 
 const batches = [
   { _id: ids.batch, batchName: "S2 BCA", department: "Computer Science", classTeacher: ids.classTeacher, isActive: true },
+  { _id: ids.otherBatch, batchName: "S4 BCA", department: "Computer Science", classTeacher: ids.otherTeacher, isActive: true },
+  { _id: ids.foreignBatch, batchName: "S2 Commerce", department: "Commerce", classTeacher: ids.otherDeptTeacher, isActive: true },
+  { _id: ids.unassignedBatch, batchName: "S6 BCA", department: "Computer Science", classTeacher: ids.classTeacher, isActive: true },
 ];
 
 const departments = [
   { _id: ids.department, departmentName: "Computer Science", departmentCode: "CS", hodName: "HOD User" },
 ];
 
+const subjects = [
+  { _id: ids.subject, subjectName: "Mathematics", teachers: [ids.otherTeacher], departments: [ids.department], isActive: true },
+  { _id: ids.unassignedSubject, subjectName: "Unassigned", teachers: [ids.classTeacher], departments: [ids.department], isActive: true },
+  { _id: ids.inactiveSubject, subjectName: "Inactive", teachers: [ids.otherTeacher], departments: [ids.department], isActive: false },
+];
+let timetableEntries = [];
+let lastStudentFindFilter = null;
+let lastStudentProjection = null;
 let leaves = [];
 let notifications = [];
 let leaveSeq = 1;
@@ -65,6 +85,7 @@ const query = (result) => ({
   select() { return this; },
   sort() { return this; },
   limit() { return this; },
+  populate() { return this; },
   distinct(field) {
     const arr = Array.isArray(this._result) ? this._result : [];
     return Promise.resolve(arr.map((item) => item[field]));
@@ -117,7 +138,13 @@ const mocks = {
       return query(students.find((s) => matchesEmail(filter.email, s.email)) || null);
     },
     find(filter = {}) {
-      return query(students.filter((s) => matches(s, filter)));
+      lastStudentFindFilter = filter;
+      const result = query(students.filter((s) => matches(s, filter)));
+      result.select = (projection) => {
+        lastStudentProjection = projection;
+        return result;
+      };
+      return result;
     },
   },
   "../models/Teacher": {
@@ -167,6 +194,21 @@ const mocks = {
       return query(departments.find((d) => matches(d, filter)) || null);
     },
   },
+  "../models/Subject": {
+    findOne(filter = {}) {
+      return query(subjects.find((subject) => matches(subject, filter)) || null);
+    },
+  },
+  "../models/Timetable": {
+    find(filter = {}) {
+      return query(timetableEntries.filter((entry) => matches(entry, filter)));
+    },
+    findOne(filter = {}) {
+      return query(
+        timetableEntries.find((entry) => matches(entry, filter)) || null
+      );
+    },
+  },
   "../models/Leave": {
     async create(data) {
       const doc = {
@@ -198,6 +240,13 @@ const mocks = {
         select() { return Promise.resolve(clone(doc)); },
         then(resolve, reject) { return Promise.resolve(editable).then(resolve, reject); },
       };
+    },
+    async findOneAndUpdate(filter = {}, update = {}) {
+      const idx = leaves.findIndex((l) => matches(l, filter));
+      if (idx < 0) return null;
+      const patch = update.$set ? update.$set : update;
+      leaves[idx] = { ...leaves[idx], ...patch };
+      return clone(leaves[idx]);
     },
   },
   "../models/Notification": {
@@ -248,6 +297,9 @@ const makeRes = () => ({
 test.beforeEach(() => {
   leaves = [];
   notifications = [];
+  timetableEntries = [];
+  lastStudentFindFilter = null;
+  lastStudentProjection = null;
   leaveSeq = 1;
   notifSeq = 1;
 });
@@ -465,4 +517,129 @@ test("Task 1 (Batch Class Teacher): HOD can assign/reassign department teacher; 
     body: { teacherId: ids.classTeacher },
   }, unauthRes);
   assert.equal(unauthRes.statusCode, 403);
+});
+
+test("batch roster access is restricted to the assigned class or scheduled teacher and batch", async () => {
+  const classTeacherReq = {
+    params: { id: ids.batch },
+    user: { userId: ids.classTeacherUser, role: "TEACHER" },
+  };
+  const classTeacherRes = makeRes();
+  let classTeacherNext = false;
+  await ownership.requireBatchRosterScope("id")(
+    classTeacherReq,
+    classTeacherRes,
+    () => { classTeacherNext = true; }
+  );
+  assert.equal(classTeacherNext, true);
+  assert.equal(classTeacherReq.batchRosterScope.batchId, ids.batch);
+
+  const rosterRes = makeRes();
+  await batchController.getBatchStudents(classTeacherReq, rosterRes);
+  assert.equal(rosterRes.statusCode, 200);
+  assert.deepEqual(
+    rosterRes.body.students.map((student) => student._id),
+    [ids.student, ids.otherStudent]
+  );
+  assert.deepEqual(lastStudentFindFilter, {
+    batchId: ids.batch,
+    department: "Computer Science",
+  });
+  assert.equal(lastStudentProjection, "studentName registerNo avatar batchId");
+
+  const wrongBatchRes = makeRes();
+  let wrongBatchNext = false;
+  await ownership.requireBatchRosterScope("id")({
+    params: { id: ids.otherBatch },
+    user: { userId: ids.classTeacherUser, role: "TEACHER" },
+  }, wrongBatchRes, () => { wrongBatchNext = true; });
+  assert.equal(wrongBatchNext, false);
+  assert.equal(wrongBatchRes.statusCode, 403);
+
+  const studentRes = makeRes();
+  let studentNext = false;
+  await ownership.requireBatchRosterScope("id")({
+    params: { id: ids.batch },
+    user: { userId: ids.studentUser, role: "STUDENT" },
+  }, studentRes, () => { studentNext = true; });
+  assert.equal(studentNext, false);
+  assert.equal(studentRes.statusCode, 403);
+
+  const checkSubjectTeacherAccess = async (entries) => {
+    timetableEntries = entries;
+    const req = {
+      params: { id: ids.batch },
+      user: { userId: ids.otherTeacherUser, role: "TEACHER" },
+    };
+    const res = makeRes();
+    let nextCalled = false;
+    await ownership.requireBatchRosterScope("id")(
+      req,
+      res,
+      () => { nextCalled = true; }
+    );
+    return { req, res, nextCalled };
+  };
+  const validEntry = {
+    batch: ids.batch,
+    teacher: ids.otherTeacher,
+    subject: ids.subject,
+    isActive: true,
+  };
+
+  const singleValidAssignment = await checkSubjectTeacherAccess([validEntry]);
+  assert.equal(singleValidAssignment.nextCalled, true);
+  assert.equal(singleValidAssignment.req.batchRosterScope.batchId, ids.batch);
+
+  const multipleEntriesWithValidAssignment = await checkSubjectTeacherAccess([
+    { ...validEntry, subject: ids.invalidSubject },
+    validEntry,
+  ]);
+  assert.equal(multipleEntriesWithValidAssignment.nextCalled, true);
+  assert.equal(
+    multipleEntriesWithValidAssignment.req.batchRosterScope.batchId,
+    ids.batch
+  );
+
+  const noValidAssignment = await checkSubjectTeacherAccess([
+    { ...validEntry, subject: ids.unassignedSubject },
+    { ...validEntry, subject: ids.inactiveSubject },
+  ]);
+  assert.equal(noValidAssignment.nextCalled, false);
+  assert.equal(noValidAssignment.res.statusCode, 403);
+
+  const outOfScopeRes = makeRes();
+  let outOfScopeNext = false;
+  await ownership.requireBatchRosterScope("id")({
+    params: { id: ids.unassignedBatch },
+    user: { userId: ids.otherTeacherUser, role: "TEACHER" },
+  }, outOfScopeRes, () => { outOfScopeNext = true; });
+  assert.equal(outOfScopeNext, false);
+  assert.equal(outOfScopeRes.statusCode, 403);
+
+  const hodReq = {
+    params: { id: ids.batch },
+    user: { userId: ids.hodUser, role: "HOD" },
+  };
+  const hodRes = makeRes();
+  let hodNext = false;
+  await ownership.requireBatchRosterScope("id")(
+    hodReq,
+    hodRes,
+    () => { hodNext = true; }
+  );
+  assert.equal(hodNext, true);
+  const hodRosterRes = makeRes();
+  await batchController.getBatchStudents(hodReq, hodRosterRes);
+  assert.equal(hodRosterRes.statusCode, 200);
+  assert.equal(hodRosterRes.body.students.length, 2);
+
+  const foreignHodRes = makeRes();
+  let foreignHodNext = false;
+  await ownership.requireBatchRosterScope("id")({
+    params: { id: ids.foreignBatch },
+    user: { userId: ids.hodUser, role: "HOD" },
+  }, foreignHodRes, () => { foreignHodNext = true; });
+  assert.equal(foreignHodNext, false);
+  assert.equal(foreignHodRes.statusCode, 403);
 });

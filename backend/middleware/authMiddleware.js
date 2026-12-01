@@ -35,8 +35,10 @@ exports.verifyToken = async (req, res, next) => {
             });
         }
 
-        const user = await User.findById(decoded.userId).select("role isActive");
-        if (!user || user.isActive === false || user.role !== decoded.role) {
+        const user = await User.findById(decoded.userId).select("role isActive tokenVersion");
+        const userTokenVersion = user && typeof user.tokenVersion === "number" ? user.tokenVersion : 0;
+        const decodedTokenVersion = typeof decoded.tokenVersion === "number" ? decoded.tokenVersion : 0;
+        if (!user || user.isActive === false || user.role !== decoded.role || userTokenVersion !== decodedTokenVersion) {
             return res.status(401).json({
                 success: false,
                 message: "Invalid token"

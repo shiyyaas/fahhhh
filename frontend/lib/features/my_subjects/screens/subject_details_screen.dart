@@ -16,7 +16,6 @@ import '../../../core/widgets/app_screen_scaffold.dart';
 import 'package:fahhhh/features/department/widgets/student_list_tile.dart';
 
 //Models
-import 'package:fahhhh/features/department/models/department_student.dart';
 import 'package:fahhhh/features/department/models/department_subject.dart';
 
 //Providers
@@ -75,16 +74,39 @@ class _SubjectDetailsScreenState extends ConsumerState<SubjectDetailsScreen> {
     'December',
   ];
 
-  List<DepartmentStudent> get _students {
+  @override
+  Widget build(BuildContext context) {
     final studentsAsync = ref.watch(
       departmentStudentsProvider(widget.className),
     );
-    return studentsAsync.value ?? [];
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final rawStudents = _students;
+    if (studentsAsync.isLoading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (studentsAsync.hasError) {
+      return Scaffold(
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Unable to load students: ${studentsAsync.error}',
+                  textAlign: TextAlign.center,
+                ),
+                TextButton(
+                  onPressed: () => ref.invalidate(
+                    departmentStudentsProvider(widget.className),
+                  ),
+                  child: const Text('Retry'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    final rawStudents = studentsAsync.value ?? [];
     final query = _query.trim().toLowerCase();
     final students = rawStudents
         .where(
@@ -169,6 +191,11 @@ class _SubjectDetailsScreenState extends ConsumerState<SubjectDetailsScreen> {
                 ),
               ),
               const SizedBox(height: 6),
+              if (students.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(child: Text('No students found.')),
+                ),
               for (final student in students)
                 StudentListTile(
                   student: student,
