@@ -33,12 +33,14 @@ import 'package:printing/printing.dart';
 class SubjectDetailsScreen extends ConsumerStatefulWidget {
   final String subjectName;
   final String className;
+  final String? batchId;
   final String? subjectId;
 
   const SubjectDetailsScreen({
     super.key,
     required this.subjectName,
     required this.className,
+    this.batchId,
     this.subjectId,
   });
 
@@ -77,7 +79,7 @@ class _SubjectDetailsScreenState extends ConsumerState<SubjectDetailsScreen> {
   @override
   Widget build(BuildContext context) {
     final studentsAsync = ref.watch(
-      departmentStudentsProvider(widget.className),
+      departmentStudentsProvider(widget.batchId ?? widget.className),
     );
     if (studentsAsync.isLoading) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
@@ -96,7 +98,9 @@ class _SubjectDetailsScreenState extends ConsumerState<SubjectDetailsScreen> {
                 ),
                 TextButton(
                   onPressed: () => ref.invalidate(
-                    departmentStudentsProvider(widget.className),
+                    departmentStudentsProvider(
+                      widget.batchId ?? widget.className,
+                    ),
                   ),
                   child: const Text('Retry'),
                 ),

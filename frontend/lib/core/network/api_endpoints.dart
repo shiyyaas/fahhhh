@@ -6,7 +6,9 @@ class ApiEndpoints {
 
   static String get serverBaseUrl {
     const configuredUrl = String.fromEnvironment('API_BASE_URL');
-    if (configuredUrl.isNotEmpty) return configuredUrl;
+    if (configuredUrl.isNotEmpty) {
+      return configuredUrl.replaceFirst(RegExp(r'/+$'), '');
+    }
     if (kIsWeb) return 'http://localhost:5000';
     try {
       if (Platform.isAndroid) return 'http://10.0.2.2:5000';

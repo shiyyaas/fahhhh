@@ -9,27 +9,29 @@ class ApiClient {
   final Dio dio;
   final SharedPreferences? _prefs;
   final FlutterSecureStorage _secureStorage;
+  final void Function()? _onUnauthorized;
 
   ApiClient({
     SharedPreferences? prefs,
     Dio? customDio,
     FlutterSecureStorage? secureStorage,
-  })
-    : _prefs = prefs,
-      _secureStorage = secureStorage ?? const FlutterSecureStorage(),
-      dio =
-          customDio ??
-          Dio(
-            BaseOptions(
-              baseUrl: ApiEndpoints.baseUrl,
-              connectTimeout: const Duration(seconds: 15),
-              receiveTimeout: const Duration(seconds: 15),
-              headers: {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json',
-              },
-            ),
-          ) {
+    void Function()? onUnauthorized,
+  }) : _prefs = prefs,
+       _secureStorage = secureStorage ?? const FlutterSecureStorage(),
+       _onUnauthorized = onUnauthorized,
+       dio =
+           customDio ??
+           Dio(
+             BaseOptions(
+               baseUrl: ApiEndpoints.baseUrl,
+               connectTimeout: const Duration(seconds: 15),
+               receiveTimeout: const Duration(seconds: 15),
+               headers: {
+                 'Content-Type': 'application/json',
+                 'Accept': 'application/json',
+               },
+             ),
+           ) {
     dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
@@ -51,6 +53,7 @@ class ApiClient {
             await _prefs?.remove('auth_token');
             await _prefs?.remove('auth_session_active');
             await _prefs?.remove('cached_user_profile');
+            _onUnauthorized?.call();
           }
           return handler.next(error);
         },
@@ -111,10 +114,14 @@ class ApiClient {
 }
 
 final apiClientProvider = Provider<ApiClient>((ref) {
+  void onUnauthorized() {
+    ref.read(authNotifierProvider.notifier).handleSessionExpired();
+  }
+
   try {
     final prefs = ref.watch(sharedPreferencesProvider);
-    return ApiClient(prefs: prefs);
+    return ApiClient(prefs: prefs, onUnauthorized: onUnauthorized);
   } catch (_) {
-    return ApiClient();
+    return ApiClient(onUnauthorized: onUnauthorized);
   }
 });

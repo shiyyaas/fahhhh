@@ -1,3 +1,11 @@
+function hasPaginationParams(query = {}) {
+  if (!query || typeof query !== "object") return false;
+  return (
+    (query.page !== undefined && query.page !== "") ||
+    (query.limit !== undefined && query.limit !== "")
+  );
+}
+
 function parsePagination(query = {}, { defaultLimit = 20, maxLimit = 100 } = {}) {
   const parsedPage = Number.parseInt(query.page, 10);
   const page = Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
@@ -19,6 +27,20 @@ async function paginateQuery(
   queryParams = {},
   options = {}
 ) {
+  if (options.optional && !hasPaginationParams(queryParams)) {
+    const rawItems = await buildQuery(Model.find(filter));
+    const items = Array.isArray(rawItems) ? rawItems : [];
+    return {
+      items,
+      pagination: {
+        page: 1,
+        limit: items.length,
+        total: items.length,
+        totalPages: 1,
+      },
+    };
+  }
+
   const { page, limit, skip } = parsePagination(queryParams, options);
   const query = buildQuery(Model.find(filter));
   const supportsDbPaging =

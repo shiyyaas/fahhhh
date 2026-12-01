@@ -30,8 +30,13 @@ import '../../../core/widgets/app_screen_scaffold.dart';
 /// Opened by pushing to /department-class/:classId (hides bottom nav).
 class DepartmentClassScreen extends ConsumerStatefulWidget {
   final String classId;
+  final String className;
 
-  const DepartmentClassScreen({super.key, required this.classId});
+  const DepartmentClassScreen({
+    super.key,
+    required this.classId,
+    required this.className,
+  });
 
   @override
   ConsumerState<DepartmentClassScreen> createState() =>
@@ -55,7 +60,7 @@ class _DepartmentClassScreenState extends ConsumerState<DepartmentClassScreen> {
           children: [
             const SizedBox(height: 8),
             AppBackHeader(
-              title: widget.classId,
+              title: widget.className,
               subtitle: 'Department of Computer Science',
               onBack: () => context.pop(),
               trailing: MoreButton(
@@ -110,7 +115,11 @@ class _DepartmentClassScreenState extends ConsumerState<DepartmentClassScreen> {
                         classId: widget.classId,
                       ),
                     )
-                  : _SubjectsView(subjects: _subjects, classId: widget.classId),
+                  : _SubjectsView(
+                      subjects: _subjects,
+                      classId: widget.classId,
+                      className: widget.className,
+                    ),
             ),
           ],
         ),
@@ -225,7 +234,12 @@ class _StudentsViewState extends State<_StudentsView> {
 class _SubjectsView extends StatefulWidget {
   final List<DepartmentSubject> subjects;
   final String classId;
-  const _SubjectsView({required this.subjects, required this.classId});
+  final String className;
+  const _SubjectsView({
+    required this.subjects,
+    required this.classId,
+    required this.className,
+  });
 
   @override
   State<_SubjectsView> createState() => _SubjectsViewState();
@@ -312,7 +326,10 @@ class _SubjectsViewState extends State<_SubjectsView> {
                 onTap: () {
                   if (!context.mounted) return;
                   context.push(
-                    '/subject-details/${Uri.encodeComponent(subject.name)}/${Uri.encodeComponent(widget.classId)}',
+                    '/subject-details/${Uri.encodeComponent(subject.name)}/'
+                    '${Uri.encodeComponent(widget.className)}'
+                    '?batchId=${Uri.encodeComponent(widget.classId)}'
+                    '&id=${Uri.encodeComponent(subject.id ?? "")}',
                   );
                 },
               );

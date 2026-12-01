@@ -5,7 +5,7 @@ const Teacher = require("../models/Teacher");
 const Attendance = require("../models/Attendance");
 const Timetable = require("../models/Timetable");
 const { getDepartmentScope } = require("../utils/departmentScope");
-const { runInTransaction } = require("../utils/runTransaction");
+const { runInTransaction, runCleanupWrites } = require("../utils/runTransaction");
 const { paginateQuery } = require("../utils/pagination");
 const mongoose = require("mongoose");
 
@@ -274,20 +274,31 @@ exports.deleteSubject = async (req, res) => {
     try {
         const subject = await runInTransaction(async (session) => {
             const opts = session ? { session } : {};
-            const deletedSubject = await Subject.findByIdAndDelete(req.params.id, opts);
-            if (!deletedSubject) return null;
+            const attendanceCount = await Attendance.countDocuments(
+                { subject: req.params.id },
+                opts
+            );
+            if (attendanceCount > 0) return { hasAttendance: true };
 
-            await Promise.all([
-                Attendance.deleteMany({ subject: deletedSubject._id }, opts),
-                Timetable.deleteMany({ subject: deletedSubject._id }, opts),
+            const deletedSubject = await Subject.findByIdAndDelete(req.params.id, opts);
+            if (!deletedSubject) return { notFound: true };
+
+            await runCleanupWrites(session, [
+                () => Timetable.deleteMany({ subject: deletedSubject._id }, opts),
             ]);
-            return deletedSubject;
+            return { subject: deletedSubject };
         });
 
-        if (!subject) {
+        if (subject.notFound) {
             return res.status(404).json({
                 success: false,
                 message: "Subject not found"
+            });
+        }
+        if (subject.hasAttendance) {
+            return res.status(409).json({
+                success: false,
+                message: "Cannot delete a subject with attendance records"
             });
         }
 

@@ -28,11 +28,12 @@ const createRateLimit = ({
     baseBackoffMs = 2000,
     maxBackoffMs = 15 * 60 * 1000,
     resetOnSuccess = true,
+    resetOnSuccessPath = null,
 } = {}) => (req, res, next) => {
     const now = Date.now();
     const ip = req.ip || req.socket?.remoteAddress || "unknown";
     const rawEmail = req.body && typeof req.body.email === "string" ? req.body.email : "";
-    const email = rawEmail.trim().toLowerCase();
+    const email = rawEmail.length <= 254 ? rawEmail.trim().toLowerCase() : "";
 
     // 1. High per-IP flood ceiling (prevents email-rotation spam without locking campus NATs)
     let ipBucket = ipBuckets.get(ip);
@@ -76,7 +77,12 @@ const createRateLimit = ({
         }
     }
 
-    if (resetOnSuccess && email && typeof res.on === "function") {
+    if (
+        resetOnSuccess &&
+        (!resetOnSuccessPath || req.path === resetOnSuccessPath) &&
+        email &&
+        typeof res.on === "function"
+    ) {
         res.on("finish", () => {
             if (res.statusCode >= 200 && res.statusCode < 300) {
                 ipEmailBuckets.delete(ipEmailKey);
@@ -107,4 +113,5 @@ exports.authRateLimit = createRateLimit({
     accountBackoffThreshold: 5,
     baseBackoffMs: 2000,
     maxBackoffMs: 15 * 60 * 1000,
+    resetOnSuccessPath: "/login",
 });

@@ -9,7 +9,7 @@ const Leave = require("../models/Leave");
 const Notification = require("../models/Notification");
 const bcrypt = require("bcryptjs");
 const crypto = require("crypto");
-const { runInTransaction } = require("../utils/runTransaction");
+const { runInTransaction, runCleanupWrites } = require("../utils/runTransaction");
 const { paginateQuery } = require("../utils/pagination");
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -455,24 +455,25 @@ exports.deleteTeacher = async (req, res) => {
             const teacher = await Teacher.findByIdAndDelete(req.params.id, opts);
             if (!teacher) return null;
 
-            await Promise.all([
-                teacher.email
-                    ? User.findOneAndDelete({ email: buildEmailRegex(teacher.email) }, opts)
-                    : Promise.resolve(),
-                Subject.updateMany(
+            const cleanupTasks = [
+                ...(teacher.email
+                    ? [() => User.findOneAndDelete({ email: buildEmailRegex(teacher.email) }, opts)]
+                    : []),
+                () => Subject.updateMany(
                     { teachers: teacher._id },
                     { $pull: { teachers: teacher._id } },
                     opts
                 ),
-                Batch.updateMany(
+                () => Batch.updateMany(
                     { classTeacher: teacher._id },
                     { $set: { classTeacher: null } },
                     opts
                 ),
-                Timetable.deleteMany({ teacher: teacher._id }, opts),
-                Leave.deleteMany({ applicantType: "TEACHER", applicantId: teacher._id }, opts),
-                Notification.deleteMany({ recipientRole: "TEACHER", recipientId: teacher._id }, opts),
-            ]);
+                () => Timetable.deleteMany({ teacher: teacher._id }, opts),
+                () => Leave.deleteMany({ applicantType: "TEACHER", applicantId: teacher._id }, opts),
+                () => Notification.deleteMany({ recipientRole: "TEACHER", recipientId: teacher._id }, opts),
+            ];
+            await runCleanupWrites(session, cleanupTasks);
 
             return teacher;
         });

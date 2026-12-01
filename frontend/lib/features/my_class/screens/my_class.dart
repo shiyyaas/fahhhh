@@ -42,6 +42,7 @@ class _MyClassState extends ConsumerState<MyClass> {
         user?.assignedClassName ??
         user?.className ??
         '';
+    final className = user?.assignedClassName ?? user?.className ?? classId;
     final studentsAsync = ref.watch(departmentStudentsProvider(classId));
     final subjects = _buildSubjects(classId);
 
@@ -51,7 +52,7 @@ class _MyClassState extends ConsumerState<MyClass> {
           children: [
             const SizedBox(height: 8),
             _MyClassHeader(
-              classId: classId,
+              classId: className,
               selectedSegmentIndex: _selectedTab,
             ),
             const SizedBox(height: 14),
@@ -86,10 +87,17 @@ class _MyClassState extends ConsumerState<MyClass> {
                           ),
                         ),
                       ),
-                      data: (students) =>
-                          _StudentsTab(students: students, classId: classId),
+                      data: (students) => _StudentsTab(
+                        students: students,
+                        classId: classId,
+                        className: className,
+                      ),
                     )
-                  : _SubjectsTab(subjects: subjects, classId: classId),
+                  : _SubjectsTab(
+                      subjects: subjects,
+                      classId: classId,
+                      className: className,
+                    ),
             ),
           ],
         ),
@@ -155,7 +163,12 @@ class _MyClassHeader extends StatelessWidget {
 class _StudentsTab extends StatefulWidget {
   final List<DepartmentStudent> students;
   final String classId;
-  const _StudentsTab({required this.students, required this.classId});
+  final String className;
+  const _StudentsTab({
+    required this.students,
+    required this.classId,
+    required this.className,
+  });
 
   @override
   State<_StudentsTab> createState() => _StudentsTabState();
@@ -229,7 +242,13 @@ class _StudentsTabState extends State<_StudentsTab> {
         const SizedBox(height: 6),
         Expanded(
           child: students.isEmpty
-              ? const Center(child: Text('No students found for this class.'))
+              ? Center(
+                  child: Text(
+                    query.isNotEmpty
+                        ? 'No students match your search.'
+                        : 'No students found for this class.',
+                  ),
+                )
               : ListView.builder(
                   padding: const EdgeInsets.only(bottom: 110),
                   itemCount: students.length,
@@ -240,7 +259,7 @@ class _StudentsTabState extends State<_StudentsTab> {
                       onTap: () {
                         if (!context.mounted) return;
                         context.push(
-                          '/student-profile/${Uri.encodeComponent(widget.classId)}/'
+                          '/student-profile/${Uri.encodeComponent(widget.className)}/'
                           '${Uri.encodeComponent(student.rollNumber)}/'
                           '${Uri.encodeComponent(student.name)}'
                           '?avatar=${Uri.encodeComponent(student.avatar ?? '')}',
@@ -258,7 +277,13 @@ class _StudentsTabState extends State<_StudentsTab> {
 class _SubjectsTab extends StatefulWidget {
   final List<DepartmentSubject> subjects;
   final String classId;
-  const _SubjectsTab({required this.subjects, required this.classId});
+  final String className;
+
+  const _SubjectsTab({
+    required this.subjects,
+    required this.classId,
+    required this.className,
+  });
 
   @override
   State<_SubjectsTab> createState() => _SubjectsTabState();
@@ -345,7 +370,10 @@ class _SubjectsTabState extends State<_SubjectsTab> {
                 onTap: () {
                   if (!context.mounted) return;
                   context.push(
-                    '/subject-details/${Uri.encodeComponent(subject.name)}/${Uri.encodeComponent(widget.classId)}',
+                    '/subject-details/${Uri.encodeComponent(subject.name)}/'
+                    '${Uri.encodeComponent(widget.className)}'
+                    '?batchId=${Uri.encodeComponent(widget.classId)}'
+                    '&id=${Uri.encodeComponent(subject.id ?? "")}',
                   );
                 },
               );

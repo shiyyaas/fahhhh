@@ -44,9 +44,7 @@ final routerProvider = Provider<GoRouter>((ref) {
     redirect: (context, state) {
       final unauthenticated = authState is! Authenticated;
       final location = state.uri.path;
-      if (unauthenticated &&
-          location != '/login' &&
-          location != '/') {
+      if (unauthenticated && location != '/login' && location != '/') {
         return '/login';
       }
       if (!unauthenticated && location == '/login') {
@@ -94,7 +92,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/department-class/:classId',
         builder: (context, state) {
           final classId = state.pathParameters['classId']!;
-          return DepartmentClassScreen(classId: Uri.decodeComponent(classId));
+          final decodedClassId = Uri.decodeComponent(classId);
+          return DepartmentClassScreen(
+            classId: decodedClassId,
+            className: state.uri.queryParameters['name'] ?? decodedClassId,
+          );
         },
       ),
       // Subject Details Route - outside StatefulShellRoute to hide bottom navigation bar completely
@@ -110,6 +112,8 @@ final routerProvider = Provider<GoRouter>((ref) {
           return SubjectDetailsScreen(
             subjectName: subjectName,
             className: className,
+            batchId: state.uri.queryParameters['batchId'],
+            subjectId: state.uri.queryParameters['id'],
           );
         },
       ),
@@ -121,7 +125,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           final subjectName = Uri.decodeComponent(
             state.pathParameters['subjectName']!,
           );
-          return SubjectClassListsScreen(subjectName: subjectName);
+          return SubjectClassListsScreen(
+            subjectName: subjectName,
+            subjectId: state.uri.queryParameters['id'],
+          );
         },
       ),
       // Inbox Route - outside StatefulShellRoute to hide bottom navigation bar completely

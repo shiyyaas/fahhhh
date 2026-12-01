@@ -38,7 +38,7 @@ class Home extends ConsumerWidget {
     final auth = ref.watch(authProvider);
     final isStudent = auth.role == UserRole.student;
     final selectedDate = ref.watch(selectedDateProvider);
-    final timetableAsync = ref.watch(currentUserTimetableProvider);
+    final timetableAsync = ref.watch(homeTimetableProvider);
 
     final today = DateTime.now();
     final todayZero = DateTime(today.year, today.month, today.day);
@@ -69,31 +69,8 @@ class Home extends ConsumerWidget {
             const SizedBox(height: 12),
             DateBtn(selectedDate: selectedDate),
             Expanded(
-              child: timetableAsync.when(
-                loading: () => const Center(child: CircularProgressIndicator()),
-                error: (error, _) => Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          'Unable to load timetable: $error',
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: 12),
-                        TextButton(
-                          onPressed: () =>
-                              ref.invalidate(currentUserTimetableProvider),
-                          child: const Text('Retry'),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                data: (timetable) {
-                  if (isWeekend) {
-                    return Center(
+              child: isWeekend
+                  ? Center(
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
@@ -121,68 +98,126 @@ class Home extends ConsumerWidget {
                           ),
                         ],
                       ),
-                    );
-                  }
-                  final displaySlots =
-                      timetable
-                          .where(
-                            (slot) => slot.dayOfWeek == selectedDate.weekday,
-                          )
-                          .toList()
-                        ..sort((a, b) {
-                          final startA =
-                              a.startTime.hour * 60 + a.startTime.minute;
-                          final startB =
-                              b.startTime.hour * 60 + b.startTime.minute;
-                          return startA.compareTo(startB);
-                        });
-                  if (displaySlots.isEmpty) {
-                    return Center(
-                      child: Text(
-                        'No scheduled periods found for this day.',
-                        style: TextStyle(color: Colors.grey.shade500),
+                    )
+                  : timetableAsync.when(
+                      loading: () =>
+                          const Center(child: CircularProgressIndicator()),
+                      error: (error, _) => Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'Unable to load timetable: $error',
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: 12),
+                              TextButton(
+                                onPressed: () {
+                                  final user = auth.user;
+                                  if (user?.isHOD ?? false) {
+                                    final teacherId =
+                                        user?.teacherId ?? user?.profileId;
+                                    if (teacherId != null &&
+                                        teacherId.isNotEmpty) {
+                                      ref.invalidate(
+                                        teacherTimetableProvider(teacherId),
+                                      );
+                                    }
+                                  } else if (user?.role == UserRole.student) {
+                                    final batchId = user?.batchId;
+                                    if (batchId != null && batchId.isNotEmpty) {
+                                      ref.invalidate(
+                                        batchTimetableProvider(batchId),
+                                      );
+                                    }
+                                  } else if (user != null) {
+                                    final teacherId =
+                                        user.teacherId ?? user.profileId;
+                                    if (teacherId != null &&
+                                        teacherId.isNotEmpty) {
+                                      ref.invalidate(
+                                        teacherTimetableProvider(teacherId),
+                                      );
+                                    }
+                                  }
+                                  ref.invalidate(homeTimetableProvider);
+                                },
+                                child: const Text('Retry'),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
-                    );
-                  }
-                  return ListView.builder(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    itemCount: displaySlots.length,
-                    itemBuilder: (context, index) {
-                      final slot = displaySlots[index];
-                      final isNow = _isPeriodNow(
-                        slot.startTime,
-                        slot.endTime,
-                        isToday,
-                      );
-                      return TimetableCard(
-                        subjectName: slot.subjectName,
-                        secondaryText: isStudent
-                            ? slot.teacherName
-                            : slot.classId,
-                        status: isStudent ? slot.studentStatus : slot.status,
-                        startTime: slot.startTime,
-                        endTime: slot.endTime,
-                        profileImage: isStudent
-                            ? "assets/images/student.png"
-                            : null,
-                        isStudent: isStudent,
-                        isToday: isToday,
-                        isFuture: isFuture,
-                        onTap: isStudent
-                            ? null
-                            : () {
-                                if (!context.mounted) return;
-                                if (isNow) {
-                                  context.push('/attendance-taking/${slot.id}');
-                                } else {
-                                  context.push('/attendance-view/${slot.id}');
-                                }
-                              },
-                      );
-                    },
-                  );
-                },
-              ),
+                      data: (timetable) {
+                        final displaySlots =
+                            timetable
+                                .where(
+                                  (slot) =>
+                                      slot.dayOfWeek == selectedDate.weekday,
+                                )
+                                .toList()
+                              ..sort((a, b) {
+                                final startA =
+                                    a.startTime.hour * 60 + a.startTime.minute;
+                                final startB =
+                                    b.startTime.hour * 60 + b.startTime.minute;
+                                return startA.compareTo(startB);
+                              });
+                        if (displaySlots.isEmpty) {
+                          return Center(
+                            child: Text(
+                              'No scheduled periods found for this day.',
+                              style: TextStyle(color: Colors.grey.shade500),
+                            ),
+                          );
+                        }
+                        return ListView.builder(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          itemCount: displaySlots.length,
+                          itemBuilder: (context, index) {
+                            final slot = displaySlots[index];
+                            final isNow = _isPeriodNow(
+                              slot.startTime,
+                              slot.endTime,
+                              isToday,
+                            );
+                            return TimetableCard(
+                              subjectName: slot.subjectName,
+                              secondaryText: isStudent
+                                  ? slot.teacherName
+                                  : slot.classId,
+                              status: isStudent
+                                  ? slot.studentStatus
+                                  : slot.status,
+                              startTime: slot.startTime,
+                              endTime: slot.endTime,
+                              profileImage: isStudent
+                                  ? "assets/images/student.png"
+                                  : null,
+                              isStudent: isStudent,
+                              isToday: isToday,
+                              isFuture: isFuture,
+                              onTap: isStudent
+                                  ? null
+                                  : () {
+                                      if (!context.mounted) return;
+                                      if (isNow) {
+                                        context.push(
+                                          '/attendance-taking/${slot.id}',
+                                        );
+                                      } else {
+                                        context.push(
+                                          '/attendance-view/${slot.id}',
+                                        );
+                                      }
+                                    },
+                            );
+                          },
+                        );
+                      },
+                    ),
             ),
           ],
         ),

@@ -6,7 +6,6 @@ const helmet = require('helmet');
 const path = require('path');
 
 const connectDB = require('./config/db');
-const { verifyToken } = require('./middleware/authMiddleware');
 
 // Route imports
 const authRoutes = require('./routes/authRoutes');
@@ -66,8 +65,8 @@ app.use((req, res, next) => {
   next();
 });
 
-// Static uploads (authenticated access only)
-app.use('/uploads', verifyToken, express.static(path.join(__dirname, 'uploads'), {
+// Avatar URLs are loaded directly by image widgets that cannot attach auth headers.
+app.use('/uploads', express.static(path.join(__dirname, 'uploads'), {
   dotfiles: 'deny',
   index: false,
   redirect: false,
@@ -128,9 +127,15 @@ app.use((error, req, res, next) => {
 module.exports = app;
 
 if (require.main === module) {
-  connectDB();
   const PORT = process.env.PORT || 5000;
-  app.listen(PORT, () => {
-    console.log(`Server running on ${PORT}`);
-  });
+  connectDB()
+    .then(() => {
+      app.listen(PORT, () => {
+        console.log(`Server running on ${PORT}`);
+      });
+    })
+    .catch((error) => {
+      console.error('Failed to start server', error);
+      process.exit(1);
+    });
 }

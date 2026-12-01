@@ -80,6 +80,10 @@ class AuthNotifier extends _$AuthNotifier {
     state = const Unauthenticated();
   }
 
+  void handleSessionExpired() {
+    state = const Unauthenticated();
+  }
+
   Future<void> updateProfile({
     required String name,
     required String email,

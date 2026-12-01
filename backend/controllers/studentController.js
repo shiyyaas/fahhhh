@@ -7,7 +7,7 @@ const Attendance = require("../models/Attendance");
 const Leave = require("../models/Leave");
 const Notification = require("../models/Notification");
 const crypto = require("crypto");
-const { runInTransaction } = require("../utils/runTransaction");
+const { runInTransaction, runCleanupWrites } = require("../utils/runTransaction");
 const { paginateQuery } = require("../utils/pagination");
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -182,7 +182,8 @@ exports.getStudents = async (req, res) => {
                 .populate("batchId")
                 .select("-password -aadhaarEncrypted -apaarId")
                 .sort({ createdAt: -1 }),
-            req.query
+            req.query,
+            { optional: true }
         );
 
         return res.status(200).json({
@@ -413,14 +414,15 @@ exports.deleteStudent = async (req, res) => {
             const student = await Student.findByIdAndDelete(req.params.id, opts);
             if (!student) return null;
 
-            await Promise.all([
-                student.email
-                    ? User.findOneAndDelete({ email: buildEmailRegex(student.email) }, opts)
-                    : Promise.resolve(),
-                Attendance.deleteMany({ student: student._id }, opts),
-                Leave.deleteMany({ applicantType: "STUDENT", applicantId: student._id }, opts),
-                Notification.deleteMany({ recipientRole: "STUDENT", recipientId: student._id }, opts),
-            ]);
+            const cleanupTasks = [
+                ...(student.email
+                    ? [() => User.findOneAndDelete({ email: buildEmailRegex(student.email) }, opts)]
+                    : []),
+                () => Attendance.deleteMany({ student: student._id }, opts),
+                () => Leave.deleteMany({ applicantType: "STUDENT", applicantId: student._id }, opts),
+                () => Notification.deleteMany({ recipientRole: "STUDENT", recipientId: student._id }, opts),
+            ];
+            await runCleanupWrites(session, cleanupTasks);
 
             return student;
         });

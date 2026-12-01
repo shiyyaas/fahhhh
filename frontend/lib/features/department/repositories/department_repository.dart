@@ -21,17 +21,33 @@ class DepartmentRepository {
   }
 
   Future<List<DepartmentClass>> getClasses() async {
-    final response = await _apiClient.get(ApiEndpoints.batches);
-    final data = response.data;
-    if (data is! Map || data['success'] != true) {
-      throw Exception(_responseMessage(data, 'Unable to load batches'));
+    final batches = <DepartmentClass>[];
+    var page = 1;
+    var totalPages = 1;
+
+    while (page <= totalPages) {
+      final response = await _apiClient.get(
+        ApiEndpoints.batches,
+        queryParameters: {'page': page, 'limit': 100},
+      );
+      final data = response.data;
+      if (data is! Map || data['success'] != true) {
+        throw Exception(_responseMessage(data, 'Unable to load batches'));
+      }
+      if (data['batches'] is! List || data['totalPages'] is! num) {
+        throw const FormatException('Invalid batches response');
+      }
+
+      batches.addAll(
+        (data['batches'] as List).map(
+          (item) => DepartmentClass.fromJson(item as Map<String, dynamic>),
+        ),
+      );
+      totalPages = (data['totalPages'] as num).toInt();
+      page++;
     }
-    if (data['batches'] is! List) {
-      throw const FormatException('Invalid batches response');
-    }
-    return (data['batches'] as List)
-        .map((item) => DepartmentClass.fromJson(item as Map<String, dynamic>))
-        .toList();
+
+    return batches;
   }
 
   Future<List<DepartmentTeacher>> getTeachers() async {
@@ -77,10 +93,10 @@ class DepartmentRepository {
     var batchId = batchIdOrName.trim();
     if (!_objectIdPattern.hasMatch(batchId)) {
       final batches = await getClasses();
-      final matchingBatch = batches.where(
-        (batch) => batch.name.toLowerCase() == batchId.toLowerCase(),
-      );
-      if (matchingBatch.isEmpty || matchingBatch.first.id == null) {
+      final matchingBatch = batches
+          .where((batch) => batch.name.toLowerCase() == batchId.toLowerCase())
+          .toList();
+      if (matchingBatch.length != 1 || matchingBatch.first.id == null) {
         throw StateError('Unable to resolve batch "$batchIdOrName"');
       }
       batchId = matchingBatch.first.id!;
@@ -101,20 +117,37 @@ class DepartmentRepository {
 
   Future<List<DepartmentSubject>> getSubjects() async {
     try {
-      final response = await _apiClient.get(ApiEndpoints.subjects);
-      if (response.data is Map && response.data['success'] == true) {
-        final list = response.data['subjects'] as List<dynamic>? ?? [];
-        return list
-            .map(
-              (item) =>
-                  DepartmentSubject.fromJson(item as Map<String, dynamic>),
-            )
-            .toList();
+      final subjects = <DepartmentSubject>[];
+      var page = 1;
+      var totalPages = 1;
+
+      while (page <= totalPages) {
+        final response = await _apiClient.get(
+          ApiEndpoints.subjects,
+          queryParameters: {'page': page, 'limit': 100},
+        );
+        final data = response.data;
+        if (data is! Map || data['success'] != true) {
+          throw Exception(_responseMessage(data, 'Unable to load subjects'));
+        }
+        if (data['subjects'] is! List || data['totalPages'] is! num) {
+          throw const FormatException('Invalid subjects response');
+        }
+
+        subjects.addAll(
+          (data['subjects'] as List).map(
+            (item) => DepartmentSubject.fromJson(item as Map<String, dynamic>),
+          ),
+        );
+        totalPages = (data['totalPages'] as num).toInt();
+        page++;
       }
+
+      return subjects;
     } catch (e) {
       debugPrint('[DepartmentRepository] getSubjects error: $e');
+      rethrow;
     }
-    return [];
   }
 
   Future<DepartmentTeacher> createTeacher({

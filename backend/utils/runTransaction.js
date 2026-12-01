@@ -52,4 +52,25 @@ async function runInTransaction(fn) {
   }
 }
 
-module.exports = { runInTransaction };
+/**
+ * Runs an array of zero-argument async cleanup callbacks:
+ * - Serially when inside a MongoDB `session` (a ClientSession does not support concurrent ops).
+ * - Concurrently with `Promise.allSettled` when `session` is null (standalone fallback), so a
+ *   rejection in one cleanup write does not skip sibling cleanup writes.
+ */
+async function runCleanupWrites(session, tasks) {
+  if (session) {
+    for (const task of tasks) {
+      await task();
+    }
+    return;
+  }
+
+  const results = await Promise.allSettled(tasks.map((task) => task()));
+  const failure = results.find((result) => result.status === "rejected");
+  if (failure) {
+    throw failure.reason;
+  }
+}
+
+module.exports = { runInTransaction, runCleanupWrites };

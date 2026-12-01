@@ -149,22 +149,44 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
     return Scaffold(
       backgroundColor: AppColors.surface,
       body: SafeArea(
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (loading) const CircularProgressIndicator(),
-                if (loading) const SizedBox(height: 16),
-                Text(message, textAlign: TextAlign.center),
-                if (!loading) ...[
-                  const SizedBox(height: 12),
-                  TextButton(onPressed: onRetry, child: const Text('Retry')),
-                ],
-              ],
+        child: Column(
+          children: [
+            AppBackHeader(
+              title: 'Time Table',
+              onBack: () {
+                if (!context.mounted) return;
+                context.pop();
+              },
+              padding: const EdgeInsets.only(
+                left: 8,
+                top: 16,
+                right: 16,
+                bottom: 8,
+              ),
             ),
-          ),
+            Expanded(
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (loading) const CircularProgressIndicator(),
+                      if (loading) const SizedBox(height: 16),
+                      Text(message, textAlign: TextAlign.center),
+                      if (!loading) ...[
+                        const SizedBox(height: 12),
+                        TextButton(
+                          onPressed: onRetry,
+                          child: const Text('Retry'),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -182,6 +204,12 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
     return false;
   }
 
+  String _normalizeTeacherName(String name) => name
+      .toLowerCase()
+      .replaceAll('.', '')
+      .trim()
+      .replaceAll(RegExp(r'\s+'), ' ');
+
   @override
   Widget build(BuildContext context) {
     final auth = ref.watch(authProvider);
@@ -193,10 +221,16 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
     final bool isClassSpecific = widget.classId != null;
     final bool isTeacherMode =
         widget.forceTeacherMode || (!isHOD && !isStudent && !isClassSpecific);
+    final requestedTeacherName = widget.teacherName ?? _selectedTeacher;
     final bool isOwnTeacher =
         isTeacherMode &&
         user != null &&
-        (!isHODUser || widget.forceTeacherMode);
+        _normalizeTeacherName(
+              requestedTeacherName.isNotEmpty
+                  ? requestedTeacherName
+                  : user.name,
+            ) ==
+            _normalizeTeacherName(user.name);
 
     final needsDepartmentData = isHODUser && !widget.forceTeacherMode;
     final departmentClassesAsync = needsDepartmentData
@@ -290,9 +324,10 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
         isClassSpecific ||
         (isHOD && _selectedSegment == "Classes");
     final visibleSlots = allSlots.where((slot) {
-      if (isStudent || !isHODUser) return true;
+      if (isStudent) return true;
       if (classView) {
         if (targetClass == null) return false;
+        if (slot.batchId == targetClass) return true;
         final selectedBatchId = selectedBatch?.id;
         if (selectedBatchId != null &&
             selectedBatchId.isNotEmpty &&
@@ -303,6 +338,7 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
         return slot.classId.trim().toLowerCase() ==
             targetClass.trim().toLowerCase();
       }
+      if (!isHODUser) return true;
       final selectedTeacherId = selectedTeacherRecord?.id;
       if (selectedTeacherId != null &&
           selectedTeacherId.isNotEmpty &&

@@ -45,13 +45,17 @@ class NetworkAuthRepository implements AuthRepository {
 
       final token = data['token'] as String?;
       if (token != null) {
+        var storedSecurely = false;
         try {
           await _secureStorage.write(key: 'auth_token', value: token);
+          storedSecurely = true;
         } catch (_) {
           await _prefs.setString('auth_token', token);
         }
         await _prefs.setBool('auth_session_active', true);
-        await _prefs.remove('auth_token');
+        if (storedSecurely) {
+          await _prefs.remove('auth_token');
+        }
       }
 
       final userMap = data['user'] as Map<String, dynamic>;

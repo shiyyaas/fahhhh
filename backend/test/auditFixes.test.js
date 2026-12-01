@@ -6,6 +6,7 @@ const { after, before, beforeEach, test } = require("node:test");
 const Module = require("node:module");
 const jwt = require("jsonwebtoken");
 const bcrypt = require("bcryptjs");
+const { setImmediate: nextTurn } = require("node:timers/promises");
 
 process.env.JWT_SECRET = "audit-fixes-test-secret-key-32-bytes";
 
@@ -463,8 +464,18 @@ const mocks = {
   },
 };
 
+const transactionConnection = { readyState: 0 };
+const transactionMongoose = { connection: transactionConnection, startSession() {} };
+
 const originalLoad = Module._load;
 Module._load = function (request, parent, isMain) {
+  if (
+    request === "mongoose" &&
+    parent &&
+    parent.filename === path.resolve(__dirname, "../utils/runTransaction.js")
+  ) {
+    return transactionMongoose;
+  }
   if (
     parent &&
     parent.filename.includes(`${path.sep}backend${path.sep}`) &&
@@ -488,6 +499,7 @@ const departmentController = require("../controllers/departmentController");
 const timetableController = require("../controllers/timetableController");
 const dashboardController = require("../controllers/dashboardController");
 const condonationController = require("../controllers/condonationController");
+const notificationController = require("../controllers/notificationController");
 const { verifyToken } = require("../middleware/authMiddleware");
 const { createRateLimit, resetRateLimits } = require("../middleware/rateLimit");
 const BatchModel = require("../models/Batch");
@@ -679,6 +691,56 @@ test("M1: rate limiter isolates users behind same NAT IP and applies per-account
   assert.ok(Number(botnetRes.headers["retry-after"]) >= 1);
 });
 
+test("M1: rate limiter bounds email keys and only clears auth buckets after login", () => {
+  const limiter = createRateLimit({
+    windowMs: 60_000,
+    maxPerIpEmail: 1,
+    maxPerIp: 10,
+    accountBackoffThreshold: 1,
+    baseBackoffMs: 60_000,
+    maxBackoffMs: 60_000,
+    resetOnSuccessPath: "/login",
+  });
+  const email = "user@mescas.org";
+  const makeRequest = (path, requestEmail = email) => {
+    const res = makeRes();
+    let finish;
+    res.on = (event, listener) => {
+      if (event === "finish") finish = listener;
+      return res;
+    };
+    let called = false;
+    limiter(
+      { path, ip: "192.0.2.1", body: { email: requestEmail } },
+      res,
+      () => { called = true; },
+    );
+    return {
+      called,
+      res,
+      finish: () => finish?.(),
+    };
+  };
+
+  const oversizedEmail = "a".repeat(100_000);
+  assert.equal(makeRequest("/login", oversizedEmail).called, true);
+  assert.equal(makeRequest("/login", oversizedEmail).called, true);
+
+  resetRateLimits();
+  const forgotPassword = makeRequest("/forgot-password");
+  assert.equal(forgotPassword.called, true);
+  forgotPassword.res.statusCode = 200;
+  forgotPassword.finish();
+  assert.equal(makeRequest("/login").called, false);
+
+  resetRateLimits();
+  const successfulLogin = makeRequest("/login");
+  assert.equal(successfulLogin.called, true);
+  successfulLogin.res.statusCode = 200;
+  successfulLogin.finish();
+  assert.equal(makeRequest("/login").called, true);
+});
+
 test("M2 & M3: leave state machine prevents skipping recommendation, double approval, and approves teacher leaves", async () => {
   // Student leave starts at PENDING_TEACHER
   const applyRes = makeRes();
@@ -723,7 +785,7 @@ test("M2 & M3: leave state machine prevents skipping recommendation, double appr
   assert.equal(teacherApply.body.leave.status, "PENDING_HOD");
 });
 
-test("M4, M8, M11, L1, L2, L9: server middleware handles missing/malformed bodies, headers, 404 JSON, and auth on /uploads", async () => {
+test("M4, M8, M11, L1, L2, L9: server middleware handles request errors and public avatar URLs", async () => {
   // M4: POST with no body / no Content-Type -> 400 (not 500)
   const noBodyLogin = await fetch(`${baseUrl}/api/auth/login`, { method: "POST" });
   assert.equal(noBodyLogin.status, 400);
@@ -764,9 +826,9 @@ test("M4, M8, M11, L1, L2, L9: server middleware handles missing/malformed bodie
   assert.ok(notFound.headers.get("content-security-policy"));
   assert.ok(notFound.headers.get("permissions-policy"));
 
-  // M11: /uploads requires auth
+  // Avatar image URLs are public because image widgets cannot attach auth headers.
   const uploadsUnauth = await fetch(`${baseUrl}/uploads/test.png`);
-  assert.equal(uploadsUnauth.status, 401);
+  assert.equal(uploadsUnauth.status, 404);
 });
 
 test("M5 & M7: getTeachers avoids N+1 Subject queries and list endpoints return pagination metadata", async () => {
@@ -824,13 +886,19 @@ test("M6: createStudent rolls back on User failure and deletes cascade cleanly",
   await departmentController.deleteDepartment({ params: { id: ids.department } }, delDeptRes);
   assert.equal(delDeptRes.statusCode, 409);
 
-  // deleteSubject cascades to attendance & timetable
+  // Subject deletion preserves attendance history by blocking deletion.
   attendanceRows.push({ _id: "att2", student: "other", subject: ids.subject, batch: ids.batch, status: "Absent" });
   timetableRows.push({ _id: "tt1", subject: ids.subject, batch: ids.batch, teacher: ids.teacher });
   const delSubRes = makeRes();
   await subjectController.deleteSubject({ params: { id: ids.subject } }, delSubRes);
-  assert.equal(delSubRes.statusCode, 200);
-  assert.equal(attendanceRows.length, 0);
+  assert.equal(delSubRes.statusCode, 409);
+  assert.equal(attendanceRows.length, 1);
+  assert.equal(subjects.some((subject) => subject._id === ids.subject), true);
+
+  attendanceRows = [];
+  const delSubWithoutHistoryRes = makeRes();
+  await subjectController.deleteSubject({ params: { id: ids.subject } }, delSubWithoutHistoryRes);
+  assert.equal(delSubWithoutHistoryRes.statusCode, 200);
   assert.equal(timetableRows.length, 0);
 });
 
@@ -913,4 +981,171 @@ test("M12, L3, L4, L5, L6, L7: dead code removed, validation 400/409, and timeta
   }, deptOk);
   assert.equal(deptOk.statusCode, 201);
   assert.equal(deptOk.body.department.departmentCode, "PHY");
+});
+
+test("getNotifications preserves full list when page and limit are omitted, and paginates when requested", async () => {
+  for (let i = 1; i <= 25; i++) {
+    notifications.push({
+      _id: `6600000000000000000009${String(i).padStart(2, "0")}`,
+      recipientId: ids.student,
+      recipientRole: "STUDENT",
+      title: `Alert ${i}`,
+      message: `Message ${i}`,
+      isRead: false,
+    });
+  }
+
+  // Unpaginated request (e.g. Flutter inbox without page/limit) returns all 25 notifications
+  const fullRes = makeRes();
+  await notificationController.getNotifications({
+    params: { userId: ids.student },
+    notificationRecipientIds: [ids.studentUser, ids.student],
+    query: {},
+  }, fullRes);
+  assert.equal(fullRes.statusCode, 200);
+  assert.equal(fullRes.body.notifications.length, 25);
+  assert.equal(fullRes.body.total, 25);
+  assert.equal(fullRes.body.totalPages, 1);
+  assert.equal(fullRes.body.page, 1);
+  assert.equal(fullRes.body.limit, 25);
+
+  // Explicit pagination params still return the requested slice
+  const pagedRes = makeRes();
+  await notificationController.getNotifications({
+    params: { userId: ids.student },
+    notificationRecipientIds: [ids.studentUser, ids.student],
+    query: { page: "2", limit: "10" },
+  }, pagedRes);
+  assert.equal(pagedRes.statusCode, 200);
+  assert.equal(pagedRes.body.notifications.length, 10);
+  assert.equal(pagedRes.body.total, 25);
+  assert.equal(pagedRes.body.totalPages, 3);
+  assert.equal(pagedRes.body.page, 2);
+  assert.equal(pagedRes.body.limit, 10);
+});
+
+test("getStudents preserves full roster when page and limit are omitted, and paginates when requested", async () => {
+  for (let i = 1; i <= 25; i++) {
+    students.push({
+      _id: `6600000000000000000008${String(i).padStart(2, "0")}`,
+      studentName: `Student ${i}`,
+      registerNo: `REG${String(i).padStart(3, "0")}`,
+      email: `student${i}@mescas.org`,
+      batchId: ids.batch,
+      department: "Computer Science",
+    });
+  }
+
+  // Unpaginated request (e.g. HOD client GET /students) returns all 26 students (1 seeded + 25 added)
+  const fullRes = makeRes();
+  await studentController.getStudents({
+    user: { userId: ids.hodUser, role: "HOD" },
+    query: {},
+  }, fullRes);
+  assert.equal(fullRes.statusCode, 200);
+  assert.equal(fullRes.body.students.length, 26);
+  assert.equal(fullRes.body.total, 26);
+  assert.equal(fullRes.body.totalPages, 1);
+  assert.equal(fullRes.body.page, 1);
+  assert.equal(fullRes.body.limit, 26);
+
+  // Explicit pagination params still return the requested slice
+  const pagedRes = makeRes();
+  await studentController.getStudents({
+    user: { userId: ids.hodUser, role: "HOD" },
+    query: { page: "2", limit: "10" },
+  }, pagedRes);
+  assert.equal(pagedRes.statusCode, 200);
+  assert.equal(pagedRes.body.students.length, 10);
+  assert.equal(pagedRes.body.total, 26);
+  assert.equal(pagedRes.body.totalPages, 3);
+  assert.equal(pagedRes.body.page, 2);
+  assert.equal(pagedRes.body.limit, 10);
+});
+
+for (const [model, id, handler, relatedWrites] of [
+  ["Student", ids.student, studentController.deleteStudent, 4],
+  ["Teacher", ids.teacher, teacherController.deleteTeacher, 6],
+  ["Subject", ids.subject, subjectController.deleteSubject, 1],
+]) {
+  test(`deleting a ${model} serializes all writes when a transaction session is active`, async (t) => {
+    const session = { withTransaction: async (fn) => fn(), endSession: async () => {} };
+    transactionConnection.readyState = 1;
+    t.after(() => { transactionConnection.readyState = 0; });
+    t.mock.method(transactionMongoose, "startSession", async () => session);
+
+    let inFlight = 0;
+    let peakInFlight = 0;
+    let completed = 0;
+    for (const [name, methods] of Object.entries(mocks)) {
+      if (!name.startsWith("../models/")) continue;
+      for (const method of ["findByIdAndDelete", "findOneAndDelete", "deleteMany", "updateMany"]) {
+        if (!methods[method]) continue;
+        const write = methods[method];
+        t.mock.method(methods, method, async (...args) => {
+          assert.equal(args.at(-1)?.session, session);
+          peakInFlight = Math.max(peakInFlight, ++inFlight);
+          try {
+            await nextTurn();
+            const result = await write(...args);
+            completed++;
+            return result;
+          } finally {
+            inFlight--;
+          }
+        });
+      }
+    }
+
+    const res = makeRes();
+    await handler({ params: { id } }, res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(completed, 1 + relatedWrites);
+    assert.equal(peakInFlight, 1, "writes on the same session must not overlap");
+  });
+}
+
+test("deleteStudent preserves concurrent cleanup on standalone fallback when attendance delete rejects", async (t) => {
+  transactionConnection.readyState = 0;
+  attendanceRows.push({ _id: "att1", student: ids.student, subject: ids.subject, batch: ids.batch, status: "Present" });
+  leaves.push({ _id: "lv1", applicantType: "STUDENT", applicantId: ids.student, status: "PENDING_TEACHER" });
+  notifications.push({ _id: "n1", recipientRole: "STUDENT", recipientId: ids.student, title: "Hi", message: "Msg" });
+
+  let inFlight = 0;
+  let peakInFlight = 0;
+  for (const [name, method] of [
+    ["../models/User", "findOneAndDelete"],
+    ["../models/Leave", "deleteMany"],
+    ["../models/Notification", "deleteMany"],
+  ]) {
+    const orig = mocks[name][method];
+    t.mock.method(mocks[name], method, async (...args) => {
+      peakInFlight = Math.max(peakInFlight, ++inFlight);
+      try {
+        await nextTurn();
+        return await orig(...args);
+      } finally {
+        inFlight--;
+      }
+    });
+  }
+
+  t.mock.method(mocks["../models/Attendance"], "deleteMany", async () => {
+    peakInFlight = Math.max(peakInFlight, ++inFlight);
+    try {
+      await nextTurn();
+      throw new Error("Simulated attendance delete failure");
+    } finally {
+      inFlight--;
+    }
+  });
+
+  const res = makeRes();
+  await studentController.deleteStudent({ params: { id: ids.student } }, res);
+
+  assert.equal(res.statusCode, 500);
+  assert.ok(peakInFlight > 1, "standalone cleanup writes should run concurrently");
+  assert.equal(users.some((u) => u.email === "student1@mescas.org"), false);
+  assert.equal(leaves.length, 0);
+  assert.equal(notifications.length, 0);
 });
