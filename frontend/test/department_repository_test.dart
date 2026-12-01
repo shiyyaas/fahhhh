@@ -44,4 +44,22 @@ void main() {
       );
     },
   );
+
+  test('getDefaulters returns the defaulters from every page', () async {
+    final adapter = FakeDioAdapter((request) {
+      final page = request.queryParameters['page'] as int;
+      return {
+        'success': true,
+        'totalPages': 2,
+        'defaulters': [
+          {'studentId': 'student-$page', 'attendancePercentage': '60.00'},
+        ],
+      };
+    });
+    final repository = DepartmentRepository(apiClient: apiClientWith(adapter));
+
+    final defaulters = await repository.getDefaulters();
+
+    expect(defaulters.map((d) => d['studentId']), ['student-1', 'student-2']);
+  });
 }

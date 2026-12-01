@@ -281,12 +281,12 @@ class DepartmentRepository {
   }
 
   Future<List<Map<String, dynamic>>> getDefaulters() async {
-    final response = await _apiClient.get(ApiEndpoints.defaulters);
-    if (response.data is Map && response.data['success'] == true) {
-      final list = response.data['defaulters'] as List<dynamic>? ?? [];
-      return list.cast<Map<String, dynamic>>();
-    }
-    return [];
+    final defaulters = await _apiClient.getAllPages(
+      ApiEndpoints.defaulters,
+      listKey: 'defaulters',
+      errorMessage: 'Unable to load defaulters',
+    );
+    return defaulters.cast<Map<String, dynamic>>();
   }
 
   Future<Map<String, dynamic>> getBatchReport(String batchId) async {
