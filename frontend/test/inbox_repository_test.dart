@@ -40,4 +40,20 @@ void main() {
       expect(studentLeave.type, InboxMessageType.leaveRecommended);
     },
   );
+
+  test('leave requests are loaded from every page', () async {
+    final adapter = FakeDioAdapter((request) {
+      final page = request.queryParameters['page'] as int;
+      return {
+        'success': true,
+        'totalPages': 2,
+        'leaves': [_leave('leave-$page', 'STUDENT', 'PENDING_TEACHER')],
+      };
+    });
+    final repository = InboxRepository(apiClient: apiClientWith(adapter));
+
+    final messages = await repository.getPendingLeaves(isHOD: true);
+
+    expect(messages.map((m) => m.id), ['leave-1', 'leave-2']);
+  });
 }
