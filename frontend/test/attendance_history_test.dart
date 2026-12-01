@@ -336,6 +336,28 @@ void main() {
     expect((dot.decoration as BoxDecoration).color, AppColors.danger);
   });
 
+  testWidgets('refreshes attendance when the app resumes', (tester) async {
+    final today = _wednesday;
+    final slots = _slotsForDate(today, 3);
+    final records = _recordsForDate(today, const [
+      'Present',
+      'Present',
+      'Present',
+    ]);
+
+    await _pumpScreen(tester, slots: slots, records: records);
+    expect(_cellColor(tester, today.day), AppColors.success);
+
+    records
+      ..clear()
+      ..addAll(_recordsForDate(today, const ['Absent', 'Absent', 'Absent']));
+
+    _resumeApp(tester);
+    await tester.pumpAndSettle();
+
+    expect(_cellColor(tester, today.day), AppColors.danger);
+  });
+
   testWidgets('keeps a manually selected date when the app resumes', (
     tester,
   ) async {

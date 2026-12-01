@@ -11,6 +11,7 @@ import 'package:fahhhh/features/timetable/models/timetable_slot.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../attendance/providers/attendance_provider.dart';
+import '../../attendance/utils/attendance_record_utils.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../timetable/providers/timetable_provider.dart';
 
@@ -103,7 +104,13 @@ class _AttendanceHistoryScreenState
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _syncToday();
+    if (state != AppLifecycleState.resumed) return;
+
+    _syncToday();
+    final studentId = ref.read(authProvider).user?.profileId ?? '';
+    if (studentId.isNotEmpty) {
+      ref.invalidate(studentAttendanceHistoryProvider(studentId));
+    }
   }
 
   void _syncToday() {
@@ -644,7 +651,7 @@ class _AttendanceHistoryScreenState
     final slotSubjectName = slot.subjectName.trim().toLowerCase();
 
     for (final record in records) {
-      if (!_belongsToSlotBatch(record, slot)) continue;
+      if (!attendanceRecordBelongsToSlotBatch(record, slot)) continue;
 
       final subject = record['subject'];
       final recordSubjectId = subject is Map
@@ -672,18 +679,6 @@ class _AttendanceHistoryScreenState
     }
 
     return null;
-  }
-
-  bool _belongsToSlotBatch(Map<String, dynamic> record, TimetableSlot slot) {
-    final slotBatchId = slot.batchId?.trim() ?? '';
-    if (slotBatchId.isEmpty) return true;
-
-    final batch = record['batch'];
-    final recordBatchId = batch is Map
-        ? (batch['_id'] ?? batch['id'])?.toString().trim() ?? ''
-        : batch?.toString().trim() ?? '';
-
-    return recordBatchId.isEmpty || recordBatchId == slotBatchId;
   }
 
   AttendanceStatus _attendanceStatusFrom(Map<String, dynamic> record) {

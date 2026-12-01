@@ -13,6 +13,7 @@ import '../../department/models/department_student.dart';
 import '../../department/providers/department_provider.dart';
 import '../providers/attendance_provider.dart';
 import '../repositories/attendance_repository.dart';
+import '../utils/attendance_record_utils.dart';
 
 class AttendanceTakingScreen extends ConsumerStatefulWidget {
   final String slotId;
@@ -50,7 +51,7 @@ class _AttendanceTakingScreenState extends ConsumerState<AttendanceTakingScreen>
 
     for (final record in recorded) {
       if (!_isSameDay(record['date'], date)) continue;
-      if (!_belongsToSlotBatch(record, slot)) continue;
+      if (!attendanceRecordBelongsToSlotBatch(record, slot)) continue;
 
       final status = _statusFromServer(record['status']);
       if (status == null) continue;
@@ -74,18 +75,6 @@ class _AttendanceTakingScreenState extends ConsumerState<AttendanceTakingScreen>
           AttendanceStatus.pending;
     }
     _initializedKey = key;
-  }
-
-  bool _belongsToSlotBatch(Map<String, dynamic> record, TimetableSlot slot) {
-    final batchRef = record['batch'];
-    final recordBatchId = batchRef is Map
-        ? (batchRef['_id'] ?? batchRef['id'])?.toString()
-        : batchRef?.toString();
-    final slotBatchId = slot.batchId;
-    if (recordBatchId == null || slotBatchId == null || slotBatchId.isEmpty) {
-      return true;
-    }
-    return recordBatchId == slotBatchId;
   }
 
   bool _isSameDay(dynamic rawDate, DateTime date) {
