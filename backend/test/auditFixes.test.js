@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const http = require("node:http");
-const { after, before, beforeEach, test } = require("node:test");
+const { after, before, beforeEach, mock, test } = require("node:test");
 const Module = require("node:module");
 const jwt = require("jsonwebtoken");
 const bcrypt = require("bcryptjs");
@@ -677,6 +677,47 @@ test("M1: rate limiter isolates users behind same NAT IP and applies per-account
   assert.equal(botnetCalled, false);
   assert.equal(botnetRes.statusCode, 429);
   assert.ok(Number(botnetRes.headers["retry-after"]) >= 1);
+});
+
+test("M1: per-account backoff doubles Retry-After each time a block expires and the account is attempted again", () => {
+  const limiter = createRateLimit({
+    windowMs: 600_000,
+    maxPerIpEmail: 50,
+    maxPerIp: 50,
+    accountBackoffThreshold: 2,
+    baseBackoffMs: 5_000,
+    maxBackoffMs: 60_000,
+  });
+  let now = 1_000_000;
+  const clock = mock.method(Date, "now", () => now);
+
+  const attempt = () => {
+    const res = makeRes();
+    let allowed = false;
+    limiter({ ip: "203.0.113.7", body: { email: "userc@mescas.org" } }, res, () => { allowed = true; });
+    return { res, allowed };
+  };
+
+  try {
+    assert.equal(attempt().allowed, true);
+    assert.equal(attempt().allowed, true);
+
+    const retryAfterSeconds = [];
+    for (let block = 0; block < 3; block++) {
+      const blocked = attempt();
+      assert.equal(blocked.allowed, false);
+      assert.equal(blocked.res.statusCode, 429);
+      const retryAfter = Number(blocked.res.headers["retry-after"]);
+      retryAfterSeconds.push(retryAfter);
+
+      now += retryAfter * 1000 + 1;
+      assert.equal(attempt().allowed, true);
+    }
+
+    assert.deepEqual(retryAfterSeconds, [5, 10, 20]);
+  } finally {
+    clock.mock.restore();
+  }
 });
 
 test("M2 & M3: leave state machine prevents skipping recommendation, double approval, and approves teacher leaves", async () => {
