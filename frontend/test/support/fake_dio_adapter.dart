@@ -1,0 +1,39 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+import 'package:fahhhh/core/network/api_client.dart';
+
+typedef FakeResponder = Map<String, dynamic> Function(RequestOptions request);
+
+class FakeDioAdapter implements HttpClientAdapter {
+  final FakeResponder respond;
+  final List<RequestOptions> requests = [];
+
+  FakeDioAdapter(this.respond);
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    requests.add(options);
+    return ResponseBody.fromString(
+      jsonEncode(respond(options)),
+      200,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+ApiClient apiClientWith(FakeDioAdapter adapter) {
+  final dio = Dio(BaseOptions(baseUrl: 'http://localhost'));
+  dio.httpClientAdapter = adapter;
+  return ApiClient(customDio: dio);
+}

@@ -153,9 +153,12 @@ class InboxRepository {
               ? '${fromDt.year}-${fromDt.month.toString().padLeft(2, '0')}-${fromDt.day.toString().padLeft(2, '0')} to ${toDt.year}-${toDt.month.toString().padLeft(2, '0')}-${toDt.day.toString().padLeft(2, '0')}\n'
               : '';
 
+          final isTeacherApplicant = applicantType == 'TEACHER';
+
           final statusLabel = switch (status) {
             'PENDING_TEACHER' => 'Pending Class Teacher',
-            'PENDING_HOD' => 'Recommended (Pending HOD)',
+            'PENDING_HOD' =>
+              isTeacherApplicant ? 'Pending HOD' : 'Recommended (Pending HOD)',
             'APPROVED' => 'Approved',
             'REJECTED' => 'Rejected',
             _ => status,
@@ -164,7 +167,8 @@ class InboxRepository {
           final type = switch (status) {
             'APPROVED' => InboxMessageType.leaveApproved,
             'REJECTED' => InboxMessageType.leaveRejected,
-            'PENDING_HOD' => InboxMessageType.leaveRecommended,
+            'PENDING_HOD' when !isTeacherApplicant =>
+              InboxMessageType.leaveRecommended,
             _ => InboxMessageType.leaveRequest,
           };
 
