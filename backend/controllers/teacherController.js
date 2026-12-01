@@ -455,24 +455,22 @@ exports.deleteTeacher = async (req, res) => {
             const teacher = await Teacher.findByIdAndDelete(req.params.id, opts);
             if (!teacher) return null;
 
-            await Promise.all([
-                teacher.email
-                    ? User.findOneAndDelete({ email: buildEmailRegex(teacher.email) }, opts)
-                    : Promise.resolve(),
-                Subject.updateMany(
-                    { teachers: teacher._id },
-                    { $pull: { teachers: teacher._id } },
-                    opts
-                ),
-                Batch.updateMany(
-                    { classTeacher: teacher._id },
-                    { $set: { classTeacher: null } },
-                    opts
-                ),
-                Timetable.deleteMany({ teacher: teacher._id }, opts),
-                Leave.deleteMany({ applicantType: "TEACHER", applicantId: teacher._id }, opts),
-                Notification.deleteMany({ recipientRole: "TEACHER", recipientId: teacher._id }, opts),
-            ]);
+            if (teacher.email) {
+                await User.findOneAndDelete({ email: buildEmailRegex(teacher.email) }, opts);
+            }
+            await Subject.updateMany(
+                { teachers: teacher._id },
+                { $pull: { teachers: teacher._id } },
+                opts
+            );
+            await Batch.updateMany(
+                { classTeacher: teacher._id },
+                { $set: { classTeacher: null } },
+                opts
+            );
+            await Timetable.deleteMany({ teacher: teacher._id }, opts);
+            await Leave.deleteMany({ applicantType: "TEACHER", applicantId: teacher._id }, opts);
+            await Notification.deleteMany({ recipientRole: "TEACHER", recipientId: teacher._id }, opts);
 
             return teacher;
         });

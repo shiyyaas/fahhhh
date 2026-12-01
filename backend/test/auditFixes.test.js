@@ -6,6 +6,7 @@ const { after, before, beforeEach, mock, test } = require("node:test");
 const Module = require("node:module");
 const jwt = require("jsonwebtoken");
 const bcrypt = require("bcryptjs");
+const { setImmediate: nextTurn } = require("node:timers/promises");
 
 process.env.JWT_SECRET = "audit-fixes-test-secret-key-32-bytes";
 
@@ -463,8 +464,14 @@ const mocks = {
   },
 };
 
+const transactionConnection = { readyState: 0 };
+const transactionMongoose = { connection: transactionConnection, startSession() {} };
+
 const originalLoad = Module._load;
 Module._load = function (request, parent, isMain) {
+  if (request === "mongoose" && parent?.filename === path.resolve(__dirname, "../utils/runTransaction.js")) {
+    return transactionMongoose;
+  }
   if (
     parent &&
     parent.filename.includes(`${path.sep}backend${path.sep}`) &&
@@ -874,6 +881,48 @@ test("M6: createStudent rolls back on User failure and deletes cascade cleanly",
   assert.equal(attendanceRows.length, 0);
   assert.equal(timetableRows.length, 0);
 });
+
+for (const [model, id, handler, relatedWrites] of [
+  ["Student", ids.student, studentController.deleteStudent, 4],
+  ["Teacher", ids.teacher, teacherController.deleteTeacher, 6],
+  ["Subject", ids.subject, subjectController.deleteSubject, 2],
+]) {
+  test(`deleting a ${model} serializes all writes on the transaction session`, async (t) => {
+    const session = { withTransaction: async (fn) => fn(), endSession: async () => {} };
+    transactionConnection.readyState = 1;
+    t.after(() => { transactionConnection.readyState = 0; });
+    t.mock.method(transactionMongoose, "startSession", async () => session);
+
+    let inFlight = 0;
+    let peakInFlight = 0;
+    let completed = 0;
+    for (const [name, methods] of Object.entries(mocks)) {
+      if (!name.startsWith("../models/")) continue;
+      for (const method of ["findByIdAndDelete", "findOneAndDelete", "deleteMany", "updateMany"]) {
+        if (!methods[method]) continue;
+        const write = methods[method];
+        t.mock.method(methods, method, async (...args) => {
+          assert.equal(args.at(-1)?.session, session);
+          peakInFlight = Math.max(peakInFlight, ++inFlight);
+          try {
+            await nextTurn();
+            const result = await write(...args);
+            completed++;
+            return result;
+          } finally {
+            inFlight--;
+          }
+        });
+      }
+    }
+
+    const res = makeRes();
+    await handler({ params: { id } }, res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(completed, 1 + relatedWrites);
+    assert.equal(peakInFlight, 1, "writes on the same session must not overlap");
+  });
+}
 
 test("M9: Batch names are unique per department, not globally", async () => {
   // Check Batch schema indexes

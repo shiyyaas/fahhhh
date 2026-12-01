@@ -413,14 +413,12 @@ exports.deleteStudent = async (req, res) => {
             const student = await Student.findByIdAndDelete(req.params.id, opts);
             if (!student) return null;
 
-            await Promise.all([
-                student.email
-                    ? User.findOneAndDelete({ email: buildEmailRegex(student.email) }, opts)
-                    : Promise.resolve(),
-                Attendance.deleteMany({ student: student._id }, opts),
-                Leave.deleteMany({ applicantType: "STUDENT", applicantId: student._id }, opts),
-                Notification.deleteMany({ recipientRole: "STUDENT", recipientId: student._id }, opts),
-            ]);
+            if (student.email) {
+                await User.findOneAndDelete({ email: buildEmailRegex(student.email) }, opts);
+            }
+            await Attendance.deleteMany({ student: student._id }, opts);
+            await Leave.deleteMany({ applicantType: "STUDENT", applicantId: student._id }, opts);
+            await Notification.deleteMany({ recipientRole: "STUDENT", recipientId: student._id }, opts);
 
             return student;
         });

@@ -277,10 +277,8 @@ exports.deleteSubject = async (req, res) => {
             const deletedSubject = await Subject.findByIdAndDelete(req.params.id, opts);
             if (!deletedSubject) return null;
 
-            await Promise.all([
-                Attendance.deleteMany({ subject: deletedSubject._id }, opts),
-                Timetable.deleteMany({ subject: deletedSubject._id }, opts),
-            ]);
+            await Attendance.deleteMany({ subject: deletedSubject._id }, opts);
+            await Timetable.deleteMany({ subject: deletedSubject._id }, opts);
             return deletedSubject;
         });
 
