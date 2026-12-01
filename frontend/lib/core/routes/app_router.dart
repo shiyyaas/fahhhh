@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/auth/providers/auth_provider.dart';
@@ -38,11 +39,16 @@ import '../../features/department/screens/teacher_attendance_history_screen.dart
 import '../../features/profile/screens/attendance_history_screen.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
-  final authState = ref.watch(authNotifierProvider);
-  return GoRouter(
+  final authChanges = ValueNotifier<AuthState>(ref.read(authNotifierProvider));
+  ref.listen<AuthState>(
+    authNotifierProvider,
+    (_, next) => authChanges.value = next,
+  );
+  final router = GoRouter(
     initialLocation: '/',
+    refreshListenable: authChanges,
     redirect: (context, state) {
-      final unauthenticated = authState is! Authenticated;
+      final unauthenticated = ref.read(authNotifierProvider) is! Authenticated;
       final location = state.uri.path;
       if (unauthenticated &&
           location != '/login' &&
@@ -316,4 +322,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
     ],
   );
+  ref.onDispose(() {
+    router.dispose();
+    authChanges.dispose();
+  });
+  return router;
 });
