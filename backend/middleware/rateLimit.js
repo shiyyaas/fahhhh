@@ -60,11 +60,11 @@ const createRateLimit = ({
             return rejectTooManyRequests(res, pairBucket.resetAt - now);
         }
 
-        // 3. Per-account exponential backoff (defends against distributed attacks on one account)
-        let accBucket = accountBuckets.get(email);
+        // 3. Per-(IP + email) exponential backoff avoids account-wide lockouts.
+        let accBucket = accountBuckets.get(ipEmailKey);
         if (!accBucket || accBucket.resetAt <= now) {
             accBucket = { count: 0, blockedUntil: 0, resetAt: now + windowMs };
-            accountBuckets.set(email, accBucket);
+            accountBuckets.set(ipEmailKey, accBucket);
         }
         if (accBucket.blockedUntil > now) {
             return rejectTooManyRequests(res, accBucket.blockedUntil - now);
@@ -86,7 +86,7 @@ const createRateLimit = ({
         res.on("finish", () => {
             if (res.statusCode >= 200 && res.statusCode < 300) {
                 ipEmailBuckets.delete(ipEmailKey);
-                accountBuckets.delete(email);
+                accountBuckets.delete(ipEmailKey);
             }
         });
     }

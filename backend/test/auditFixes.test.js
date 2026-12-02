@@ -662,7 +662,7 @@ test("H3: resetPassword increments tokenVersion and invalidates previously issue
   assert.equal(rejectedRes.statusCode, 401);
 });
 
-test("M1: rate limiter isolates users behind same NAT IP and applies per-account exponential backoff", async () => {
+test("M1: rate limiter scopes exponential backoff to the requesting IP and email", () => {
   const limiter = createRateLimit({
     windowMs: 60_000,
     maxPerIpEmail: 3,
@@ -672,28 +672,48 @@ test("M1: rate limiter isolates users behind same NAT IP and applies per-account
     maxBackoffMs: 60_000,
   });
 
-  // 3 attempts for userA from NAT IP 10.0.0.1
+  // Three requests from one IP/email pair: the third is rate-limited.
   for (let i = 0; i < 3; i++) {
     const res = makeRes();
     let called = false;
-    limiter({ ip: "10.0.0.1", body: { email: "usera@mescas.org" } }, res, () => { called = true; });
-    if (i < 2) assert.equal(called, true);
-    else assert.equal(res.statusCode, 429);
+
+    limiter(
+      { path: "/login", method: "POST", ip: "10.0.0.1", body: { email: "usera@mescas.org" } },
+      res,
+      () => { called = true; },
+    );
+
+    if (i < 2) {
+      assert.equal(called, true);
+    } else {
+      assert.equal(called, false);
+      assert.equal(res.statusCode, 429);
+    }
   }
 
-  // Another student behind the SAME NAT IP 10.0.0.1 is NOT locked out
+  // Another student behind the same NAT IP is not locked out.
   const userBRes = makeRes();
   let userBCalled = false;
-  limiter({ ip: "10.0.0.1", body: { email: "userb@mescas.org" } }, userBRes, () => { userBCalled = true; });
+
+  limiter(
+    { path: "/login", method: "POST", ip: "10.0.0.1", body: { email: "userb@mescas.org" } },
+    userBRes,
+    () => { userBCalled = true; },
+  );
+
   assert.equal(userBCalled, true);
 
-  // Distributed botnet hitting userA from a DIFFERENT IP is still blocked by per-account backoff
-  const botnetRes = makeRes();
-  let botnetCalled = false;
-  limiter({ ip: "198.51.100.42", body: { email: "usera@mescas.org" } }, botnetRes, () => { botnetCalled = true; });
-  assert.equal(botnetCalled, false);
-  assert.equal(botnetRes.statusCode, 429);
-  assert.ok(Number(botnetRes.headers["retry-after"]) >= 1);
+  // The same email from a different IP is not globally locked out.
+  const otherIpRes = makeRes();
+  let otherIpCalled = false;
+
+  limiter(
+    { path: "/login", method: "POST", ip: "198.51.100.42", body: { email: "usera@mescas.org" } },
+    otherIpRes,
+    () => { otherIpCalled = true; },
+  );
+
+  assert.equal(otherIpCalled, true);
 });
 
 test("M1: rate limiter bounds email keys and only clears auth buckets after login", () => {
