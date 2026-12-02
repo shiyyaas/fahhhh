@@ -2,11 +2,12 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const http = require("node:http");
-const { after, before, beforeEach, test } = require("node:test");
+const { after, before, beforeEach, mock, test } = require("node:test");
 const Module = require("node:module");
 const jwt = require("jsonwebtoken");
 const bcrypt = require("bcryptjs");
 const { setImmediate: nextTurn } = require("node:timers/promises");
+
 
 process.env.JWT_SECRET = "audit-fixes-test-secret-key-32-bytes";
 
@@ -467,6 +468,7 @@ const mocks = {
 const transactionConnection = { readyState: 0 };
 const transactionMongoose = { connection: transactionConnection, startSession() {} };
 
+const originalStartSession = transactionMongoose.startSession;
 const originalLoad = Module._load;
 Module._load = function (request, parent, isMain) {
   if (
@@ -474,6 +476,9 @@ Module._load = function (request, parent, isMain) {
     parent &&
     parent.filename === path.resolve(__dirname, "../utils/runTransaction.js")
   ) {
+    return transactionMongoose;
+  }
+  if (request === "mongoose" && parent?.filename === path.resolve(__dirname, "../utils/runTransaction.js")) {
     return transactionMongoose;
   }
   if (
@@ -741,6 +746,47 @@ test("M1: rate limiter bounds email keys and only clears auth buckets after logi
   assert.equal(makeRequest("/login").called, true);
 });
 
+test("M1: per-account backoff doubles Retry-After each time a block expires and the account is attempted again", () => {
+  const limiter = createRateLimit({
+    windowMs: 600_000,
+    maxPerIpEmail: 50,
+    maxPerIp: 50,
+    accountBackoffThreshold: 2,
+    baseBackoffMs: 5_000,
+    maxBackoffMs: 60_000,
+  });
+  let now = 1_000_000;
+  const clock = mock.method(Date, "now", () => now);
+
+  const attempt = () => {
+    const res = makeRes();
+    let allowed = false;
+    limiter({ ip: "203.0.113.7", body: { email: "userc@mescas.org" } }, res, () => { allowed = true; });
+    return { res, allowed };
+  };
+
+  try {
+    assert.equal(attempt().allowed, true);
+    assert.equal(attempt().allowed, true);
+
+    const retryAfterSeconds = [];
+    for (let block = 0; block < 3; block++) {
+      const blocked = attempt();
+      assert.equal(blocked.allowed, false);
+      assert.equal(blocked.res.statusCode, 429);
+      const retryAfter = Number(blocked.res.headers["retry-after"]);
+      retryAfterSeconds.push(retryAfter);
+
+      now += retryAfter * 1000 + 1;
+      assert.equal(attempt().allowed, true);
+    }
+
+    assert.deepEqual(retryAfterSeconds, [5, 10, 20]);
+  } finally {
+    clock.mock.restore();
+  }
+});
+
 test("M2 & M3: leave state machine prevents skipping recommendation, double approval, and approves teacher leaves", async () => {
   // Student leave starts at PENDING_TEACHER
   const applyRes = makeRes();
@@ -901,6 +947,48 @@ test("M6: createStudent rolls back on User failure and deletes cascade cleanly",
   assert.equal(delSubWithoutHistoryRes.statusCode, 200);
   assert.equal(timetableRows.length, 0);
 });
+
+for (const [model, id, handler, relatedWrites] of [
+  ["Student", ids.student, studentController.deleteStudent, 4],
+  ["Teacher", ids.teacher, teacherController.deleteTeacher, 6],
+  ["Subject", ids.subject, subjectController.deleteSubject, 1],
+]) {
+  test(`deleting a ${model} serializes all writes on the transaction session`, async (t) => {
+    const session = { withTransaction: async (fn) => fn(), endSession: async () => {} };
+    transactionConnection.readyState = 1;
+    t.after(() => { transactionConnection.readyState = 0; });
+    t.mock.method(transactionMongoose, "startSession", async () => session);
+
+    let inFlight = 0;
+    let peakInFlight = 0;
+    let completed = 0;
+    for (const [name, methods] of Object.entries(mocks)) {
+      if (!name.startsWith("../models/")) continue;
+      for (const method of ["findByIdAndDelete", "findOneAndDelete", "deleteMany", "updateMany"]) {
+        if (!methods[method]) continue;
+        const write = methods[method];
+        t.mock.method(methods, method, async (...args) => {
+          assert.equal(args.at(-1)?.session, session);
+          peakInFlight = Math.max(peakInFlight, ++inFlight);
+          try {
+            await nextTurn();
+            const result = await write(...args);
+            completed++;
+            return result;
+          } finally {
+            inFlight--;
+          }
+        });
+      }
+    }
+
+    const res = makeRes();
+    await handler({ params: { id } }, res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(completed, 1 + relatedWrites);
+    assert.equal(peakInFlight, 1, "writes on the same session must not overlap");
+  });
+}
 
 test("M9: Batch names are unique per department, not globally", async () => {
   // Check Batch schema indexes

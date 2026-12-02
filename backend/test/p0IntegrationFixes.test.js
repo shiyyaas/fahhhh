@@ -66,7 +66,7 @@ const departments = [
 ];
 
 const subjects = [
-  { _id: ids.subject, subjectName: "Mathematics", teachers: [ids.otherTeacher], departments: [ids.department], isActive: true },
+  { _id: ids.subject, subjectName: "Mathematics", teachers: [ids.classTeacher, ids.otherTeacher], departments: [ids.otherDepartment, ids.department], isActive: true },
   { _id: ids.unassignedSubject, subjectName: "Unassigned", teachers: [ids.classTeacher], departments: [ids.department], isActive: true },
   { _id: ids.inactiveSubject, subjectName: "Inactive", teachers: [ids.otherTeacher], departments: [ids.department], isActive: false },
 ];
@@ -106,10 +106,11 @@ const matches = (doc, filter = {}) => {
     return filter.$or.some((sub) => matches(doc, sub));
   }
   return Object.entries(filter).every(([k, v]) => {
+    const values = Array.isArray(doc[k]) ? doc[k] : [doc[k]];
     if (v && typeof v === "object" && "$in" in v) {
-      return v.$in.some((item) => String(item) === String(doc[k]));
+      return v.$in.some((item) => values.some((value) => String(value) === String(item)));
     }
-    return String(doc[k]) === String(v);
+    return values.some((value) => String(value) === String(v));
   });
 };
 

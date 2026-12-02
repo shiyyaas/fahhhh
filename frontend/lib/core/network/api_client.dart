@@ -70,6 +70,44 @@ class ApiClient {
     return dio.get<T>(path, queryParameters: queryParameters, options: options);
   }
 
+  /// Collects every page of a paginated list endpoint into one list.
+  ///
+  /// The backend caps each response at [pageSize] items and reports
+  /// `totalPages`, so callers that need the full list must follow it.
+  Future<List<dynamic>> getAllPages(
+    String path, {
+    required String listKey,
+    required String errorMessage,
+    int pageSize = 100,
+  }) async {
+    final items = <dynamic>[];
+    var page = 1;
+    var totalPages = 1;
+    while (page <= totalPages) {
+      final response = await get(
+        path,
+        queryParameters: {'page': page, 'limit': pageSize},
+      );
+      final data = response.data;
+      if (data is! Map || data['success'] != true) {
+        throw Exception(
+          data is Map && data['message'] != null
+              ? data['message'].toString()
+              : errorMessage,
+        );
+      }
+      final pageItems = data[listKey];
+      if (pageItems is! List) {
+        throw FormatException('Invalid $listKey response');
+      }
+      items.addAll(pageItems);
+      final reportedPages = data['totalPages'];
+      totalPages = reportedPages is int ? reportedPages : 1;
+      page++;
+    }
+    return items;
+  }
+
   Future<Response<T>> post<T>(
     String path, {
     dynamic data,

@@ -205,7 +205,13 @@ class _StudentsViewState extends State<_StudentsView> {
         const SizedBox(height: 6),
         Expanded(
           child: students.isEmpty
-              ? const Center(child: Text('No students found for this class.'))
+              ? Center(
+                  child: Text(
+                    widget.students.isEmpty
+                        ? 'No students found for this class.'
+                        : 'No students match your search.',
+                  ),
+                )
               : ListView.builder(
                   padding: const EdgeInsets.only(bottom: 30),
                   itemCount: students.length,

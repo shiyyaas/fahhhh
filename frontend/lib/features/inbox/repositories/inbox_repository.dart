@@ -131,71 +131,73 @@ class InboxRepository {
     bool isStudent = false,
   }) async {
     try {
-      final response = await _apiClient.dio.get(ApiEndpoints.leaves);
-      if (response.data['success'] == true) {
-        final list = response.data['leaves'] as List? ?? [];
-        return list.map((item) {
-          final id = item['_id']?.toString() ?? '';
-          final reason = item['reason']?.toString() ?? 'Leave request';
-          final status = item['status']?.toString() ?? 'PENDING_TEACHER';
-          final applicantType = item['applicantType']?.toString() ?? 'STUDENT';
-          final applicantName = item['applicantName']?.toString();
+      final list = await _apiClient.getAllPages(
+        ApiEndpoints.leaves,
+        listKey: 'leaves',
+        errorMessage: 'Unable to load leave requests',
+      );
+      return list.map((item) {
+        final id = item['_id']?.toString() ?? '';
+        final reason = item['reason']?.toString() ?? 'Leave request';
+        final status = item['status']?.toString() ?? 'PENDING_TEACHER';
+        final applicantType = item['applicantType']?.toString() ?? 'STUDENT';
+        final applicantName = item['applicantName']?.toString();
 
-          final fromRaw = item['fromDate']?.toString();
-          final toRaw = item['toDate']?.toString();
-          final fromDt = fromRaw != null
-              ? DateTime.tryParse(fromRaw)?.toLocal()
-              : null;
-          final toDt = toRaw != null
-              ? DateTime.tryParse(toRaw)?.toLocal()
-              : null;
-          final dateLine = (fromDt != null && toDt != null)
-              ? '${fromDt.year}-${fromDt.month.toString().padLeft(2, '0')}-${fromDt.day.toString().padLeft(2, '0')} to ${toDt.year}-${toDt.month.toString().padLeft(2, '0')}-${toDt.day.toString().padLeft(2, '0')}\n'
-              : '';
+        final fromRaw = item['fromDate']?.toString();
+        final toRaw = item['toDate']?.toString();
+        final fromDt = fromRaw != null
+            ? DateTime.tryParse(fromRaw)?.toLocal()
+            : null;
+        final toDt = toRaw != null ? DateTime.tryParse(toRaw)?.toLocal() : null;
+        final dateLine = (fromDt != null && toDt != null)
+            ? '${fromDt.year}-${fromDt.month.toString().padLeft(2, '0')}-${fromDt.day.toString().padLeft(2, '0')} to ${toDt.year}-${toDt.month.toString().padLeft(2, '0')}-${toDt.day.toString().padLeft(2, '0')}\n'
+            : '';
 
-          final statusLabel = switch (status) {
-            'PENDING_TEACHER' => 'Pending Class Teacher',
-            'PENDING_HOD' => 'Recommended (Pending HOD)',
-            'APPROVED' => 'Approved',
-            'REJECTED' => 'Rejected',
-            _ => status,
-          };
+        final isTeacherApplicant = applicantType == 'TEACHER';
 
-          final type = switch (status) {
-            'APPROVED' => InboxMessageType.leaveApproved,
-            'REJECTED' => InboxMessageType.leaveRejected,
-            'PENDING_HOD' => InboxMessageType.leaveRecommended,
-            _ => InboxMessageType.leaveRequest,
-          };
+        final statusLabel = switch (status) {
+          'PENDING_TEACHER' => 'Pending Class Teacher',
+          'PENDING_HOD' =>
+            isTeacherApplicant ? 'Pending HOD' : 'Recommended (Pending HOD)',
+          'APPROVED' => 'Approved',
+          'REJECTED' => 'Rejected',
+          _ => status,
+        };
 
-          final bool canRecommend =
-              !isHOD &&
-              !isStudent &&
-              status == 'PENDING_TEACHER' &&
-              applicantType == 'STUDENT';
-          final bool canApproveReject =
-              isHOD && (status == 'PENDING_TEACHER' || status == 'PENDING_HOD');
+        final type = switch (status) {
+          'APPROVED' => InboxMessageType.leaveApproved,
+          'REJECTED' => InboxMessageType.leaveRejected,
+          'PENDING_HOD' when !isTeacherApplicant =>
+            InboxMessageType.leaveRecommended,
+          _ => InboxMessageType.leaveRequest,
+        };
 
-          return InboxMessage(
-            id: id,
-            type: type,
-            senderName: (applicantName != null && applicantName.isNotEmpty)
-                ? applicantName
-                : '$applicantType Leave Request',
-            subject: 'Leave Request ($statusLabel)',
-            body: '$dateLine$reason\nStatus: $statusLabel',
-            hasActions: canRecommend || canApproveReject,
-            acceptLabel: canRecommend ? 'Recommend' : 'Accept',
-            showRejectAction: canApproveReject,
-            status: status == 'APPROVED'
-                ? InboxMessageStatus.accepted
-                : status == 'REJECTED'
-                ? InboxMessageStatus.rejected
-                : InboxMessageStatus.pending,
-          );
-        }).toList();
-      }
-      return [];
+        final bool canRecommend =
+            !isHOD &&
+            !isStudent &&
+            status == 'PENDING_TEACHER' &&
+            applicantType == 'STUDENT';
+        final bool canApproveReject =
+            isHOD && (status == 'PENDING_TEACHER' || status == 'PENDING_HOD');
+
+        return InboxMessage(
+          id: id,
+          type: type,
+          senderName: (applicantName != null && applicantName.isNotEmpty)
+              ? applicantName
+              : '$applicantType Leave Request',
+          subject: 'Leave Request ($statusLabel)',
+          body: '$dateLine$reason\nStatus: $statusLabel',
+          hasActions: canRecommend || canApproveReject,
+          acceptLabel: canRecommend ? 'Recommend' : 'Accept',
+          showRejectAction: canApproveReject,
+          status: status == 'APPROVED'
+              ? InboxMessageStatus.accepted
+              : status == 'REJECTED'
+              ? InboxMessageStatus.rejected
+              : InboxMessageStatus.pending,
+        );
+      }).toList();
     } catch (e) {
       debugPrint('[InboxRepository] getPendingLeaves error: $e');
       return [];

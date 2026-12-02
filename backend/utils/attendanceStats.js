@@ -22,7 +22,7 @@ async function computeAttendanceStats(AttendanceModelOrIds, maybeStudentIds) {
       : id
   );
 
-  try {
+  if (typeof AttendanceModel.aggregate === "function") {
     const stats = await AttendanceModel.aggregate([
       { $match: { student: { $in: normalizedIds } } },
       {
@@ -51,25 +51,25 @@ async function computeAttendanceStats(AttendanceModelOrIds, maybeStudentIds) {
       }
     }
     return map;
-  } catch (_) {
-    // Fallback if aggregate is unavailable in a mocked environment
-    const map = {};
-    for (const sid of studentIds) {
-      const records = await AttendanceModel.find({ student: sid });
-      const totalClasses = records.length;
-      const presentClasses = records.filter((r) => r.status === "Present").length;
-      const lateClasses = records.filter((r) => r.status === "Late").length;
-      const absentClasses = records.filter((r) => r.status === "Absent").length;
-      map[String(sid)] = {
-        _id: sid,
-        totalClasses,
-        presentClasses,
-        lateClasses,
-        absentClasses,
-      };
-    }
-    return map;
   }
+
+  // Fallback for model mocks that do not implement aggregate
+  const map = {};
+  for (const sid of studentIds) {
+    const records = await AttendanceModel.find({ student: sid });
+    const totalClasses = records.length;
+    const presentClasses = records.filter((r) => r.status === "Present").length;
+    const lateClasses = records.filter((r) => r.status === "Late").length;
+    const absentClasses = records.filter((r) => r.status === "Absent").length;
+    map[String(sid)] = {
+      _id: sid,
+      totalClasses,
+      presentClasses,
+      lateClasses,
+      absentClasses,
+    };
+  }
+  return map;
 }
 
 module.exports = { computeAttendanceStats };

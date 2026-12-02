@@ -21,33 +21,14 @@ class DepartmentRepository {
   }
 
   Future<List<DepartmentClass>> getClasses() async {
-    final batches = <DepartmentClass>[];
-    var page = 1;
-    var totalPages = 1;
-
-    while (page <= totalPages) {
-      final response = await _apiClient.get(
-        ApiEndpoints.batches,
-        queryParameters: {'page': page, 'limit': 100},
-      );
-      final data = response.data;
-      if (data is! Map || data['success'] != true) {
-        throw Exception(_responseMessage(data, 'Unable to load batches'));
-      }
-      if (data['batches'] is! List || data['totalPages'] is! num) {
-        throw const FormatException('Invalid batches response');
-      }
-
-      batches.addAll(
-        (data['batches'] as List).map(
-          (item) => DepartmentClass.fromJson(item as Map<String, dynamic>),
-        ),
-      );
-      totalPages = (data['totalPages'] as num).toInt();
-      page++;
-    }
-
-    return batches;
+    final batches = await _apiClient.getAllPages(
+      ApiEndpoints.batches,
+      listKey: 'batches',
+      errorMessage: 'Unable to load batches',
+    );
+    return batches
+        .map((item) => DepartmentClass.fromJson(item as Map<String, dynamic>))
+        .toList();
   }
 
   Future<List<DepartmentTeacher>> getTeachers() async {
@@ -317,12 +298,12 @@ class DepartmentRepository {
   }
 
   Future<List<Map<String, dynamic>>> getDefaulters() async {
-    final response = await _apiClient.get(ApiEndpoints.defaulters);
-    if (response.data is Map && response.data['success'] == true) {
-      final list = response.data['defaulters'] as List<dynamic>? ?? [];
-      return list.cast<Map<String, dynamic>>();
-    }
-    return [];
+    final defaulters = await _apiClient.getAllPages(
+      ApiEndpoints.defaulters,
+      listKey: 'defaulters',
+      errorMessage: 'Unable to load defaulters',
+    );
+    return defaulters.cast<Map<String, dynamic>>();
   }
 
   Future<Map<String, dynamic>> getBatchReport(String batchId) async {
