@@ -47,7 +47,8 @@ class ArchivedSemesterSelectionScreen extends StatelessWidget {
                       if (!context.mounted) return;
                       final fullClassId = '$batchName $sem';
                       context.push(
-                        '/department-class/${Uri.encodeComponent(fullClassId)}',
+                        '/department-class/${Uri.encodeComponent(fullClassId)}'
+                        '?name=${Uri.encodeComponent(fullClassId)}',
                       );
                     },
                   );

@@ -96,8 +96,21 @@ const mocks = {
       return attendanceRecords.filter((record) => matches(record, filter)).length;
     },
     async aggregate(pipeline) {
-      if (pipeline[0].$match.date) {
-        return [{ _id: ids.student, totalClasses: 10, presentClasses: 8, lateClasses: 2 }];
+      if (pipeline[0].$match.student && pipeline[0].$match.student.$in) {
+        const { date } = pipeline[0].$match;
+        const targetIds = pipeline[0].$match.student.$in.map((id) => String(id));
+        return targetIds.map((sid) => {
+          const records = attendanceRecords.filter(
+            (r) => String(r.student) === sid && (!date || matches(r, { date }))
+          );
+          return {
+            _id: sid,
+            totalClasses: records.length,
+            presentClasses: records.filter((r) => r.status === "Present").length,
+            lateClasses: records.filter((r) => r.status === "Late").length,
+            absentClasses: records.filter((r) => r.status === "Absent").length
+          };
+        });
       }
       const studentId = pipeline[0].$match.student;
       const records = attendanceRecords.filter((r) => String(r.student) === String(studentId));

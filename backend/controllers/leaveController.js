@@ -5,13 +5,68 @@ const Batch = require("../models/Batch");
 const User = require("../models/User");
 const Student = require("../models/Student");
 const Teacher = require("../models/Teacher");
+const { paginateQuery } = require("../utils/pagination");
+const { runInTransaction } = require("../utils/runTransaction");
 
 const findProfileByEmail = async (Model, email, select) => {
     const escapedEmail = email.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     return Model.findOne({ email: new RegExp(`^${escapedEmail}$`, "i") }).select(select);
 };
 
-const notifyDepartmentHods = async (departmentName, title, message) => {
+const isDuplicateKeyError = (error) => {
+    if (!error) return false;
+    if (error.code === 11000) return true;
+    if (Array.isArray(error.writeErrors) && error.writeErrors.length > 0) {
+        return error.writeErrors.every((err) => err && err.code === 11000);
+    }
+    return false;
+};
+
+const ensureNotification = async ({
+    recipientId,
+    recipientRole,
+    title,
+    message,
+    eventKey,
+    session = null
+}) => {
+    const findOpts = session ? { session } : {};
+    if (eventKey) {
+        const existing = await Notification.find({ eventKey }, "_id", findOpts);
+        if (existing.length > 0) {
+            return { created: false };
+        }
+    }
+
+    const doc = {
+        recipientId,
+        recipientRole,
+        title,
+        message,
+        ...(eventKey ? { eventKey } : {})
+    };
+
+    try {
+        if (session) {
+            await Notification.create([doc], { session });
+        } else {
+            await Notification.create(doc);
+        }
+        return { created: true };
+    } catch (error) {
+        if (!session && eventKey && isDuplicateKeyError(error)) {
+            return { created: false };
+        }
+        throw error;
+    }
+};
+
+const notifyDepartmentHods = async (
+    departmentName,
+    title,
+    message,
+    { session = null, eventKeyPrefix = null } = {}
+) => {
     if (!departmentName) return;
     const hods = await User.find({
         role: "HOD",
@@ -19,14 +74,112 @@ const notifyDepartmentHods = async (departmentName, title, message) => {
         isActive: true
     }).select("_id");
     if (!hods.length) return;
-    await Notification.insertMany(
-        hods.map((hod) => ({
-            recipientId: hod._id,
-            recipientRole: "HOD",
-            title,
-            message
-        }))
-    );
+
+    const docs = hods.map((hod) => ({
+        recipientId: hod._id,
+        recipientRole: "HOD",
+        title,
+        message,
+        ...(eventKeyPrefix ? { eventKey: `${eventKeyPrefix}:${hod._id}` } : {})
+    }));
+
+    let docsToInsert = docs;
+    if (eventKeyPrefix) {
+        const eventKeys = docs.map((d) => d.eventKey);
+        const existing = await Notification.find(
+            { eventKey: { $in: eventKeys } },
+            "eventKey",
+            session ? { session } : {}
+        );
+        const existingKeys = new Set(existing.map((n) => n.eventKey));
+        docsToInsert = docs.filter((d) => !existingKeys.has(d.eventKey));
+        if (!docsToInsert.length) return;
+    }
+
+    try {
+        if (session) {
+            await Notification.insertMany(docsToInsert, { session });
+        } else if (eventKeyPrefix) {
+            await Notification.insertMany(docsToInsert, { ordered: false });
+        } else {
+            await Notification.insertMany(docsToInsert);
+        }
+    } catch (error) {
+        if (!session && eventKeyPrefix && isDuplicateKeyError(error)) {
+            return;
+        }
+        throw error;
+    }
+};
+
+const transitionAndNotify = async ({
+    leaveId,
+    initialFilter,
+    recoveryFilter,
+    transitionSet,
+    rollbackSet,
+    sentField,
+    conflictMessage,
+    notify
+}) => {
+    return runInTransaction(async (session) => {
+        const updateOpts = session ? { new: true, session } : { new: true };
+
+        let transitionedFromInitial = false;
+        let leave = await Leave.findOneAndUpdate(
+            { _id: leaveId, ...initialFilter },
+            { $set: { ...transitionSet, [sentField]: false } },
+            updateOpts
+        );
+
+        if (leave) {
+            transitionedFromInitial = true;
+        } else if (recoveryFilter) {
+            leave = await Leave.findOneAndUpdate(
+                { _id: leaveId, ...recoveryFilter, [sentField]: false },
+                { $set: { [sentField]: false } },
+                updateOpts
+            );
+        }
+
+        if (!leave) {
+            const existing = await Leave.findById(leaveId).select("status");
+            if (!existing) {
+                return { statusCode: 404, message: "Leave not found" };
+            }
+            return { statusCode: 409, message: conflictMessage };
+        }
+
+        let notificationStarted = false;
+        const markNotificationDelivered = () => {
+            notificationStarted = true;
+        };
+
+        try {
+            await notify(leave, session, markNotificationDelivered);
+            notificationStarted = true;
+
+            const updatedLeave = await Leave.findOneAndUpdate(
+                { _id: leave._id, status: leave.status },
+                { $set: { [sentField]: true } },
+                updateOpts
+            );
+            return {
+                statusCode: 200,
+                leave: updatedLeave || leave
+            };
+        } catch (error) {
+            if (!session && transitionedFromInitial && !notificationStarted) {
+                const rollbackValues = typeof rollbackSet === "function" ? rollbackSet(leave) : rollbackSet;
+                await Leave.findOneAndUpdate(
+                    { _id: leave._id, status: leave.status, [sentField]: false },
+                    { $set: { ...rollbackValues, [sentField]: false } },
+                    { new: true }
+                ).catch(() => {});
+            }
+            throw error;
+        }
+    });
 };
 
 const resolveApplicantDepartment = async (leave) => {
@@ -51,7 +204,7 @@ const resolveApplicantDepartment = async (leave) => {
 // Apply Leave
 exports.applyLeave = async (req, res) => {
     try {
-        const { reason, fromDate, toDate } = req.body;
+        const { reason, fromDate, toDate } = req.body ?? {};
         const start = new Date(fromDate);
         const end = new Date(toDate);
         if (!reason || !String(reason).trim() || !Number.isFinite(start.getTime()) ||
@@ -78,12 +231,15 @@ exports.applyLeave = async (req, res) => {
             });
         }
 
+        const initialStatus = req.user.role === "TEACHER" ? "PENDING_HOD" : "PENDING_TEACHER";
+
         const leave = await Leave.create({
             applicantId: profile._id,
             applicantType: req.user.role,
             reason: String(reason).trim(),
             fromDate: start,
-            toDate: end
+            toDate: end,
+            status: initialStatus
         });
 
         const dateRange = `${start.toISOString().slice(0, 10)} to ${end.toISOString().slice(0, 10)}`;
@@ -113,13 +269,13 @@ exports.applyLeave = async (req, res) => {
             );
         }
 
-        res.status(201).json({
+        return res.status(201).json({
             success: true,
             message: "Leave applied successfully",
             leave
         });
     } catch (error) {
-        res.status(500).json({
+        return res.status(500).json({
             success: false,
             message: "Unable to apply for leave"
         });
@@ -192,7 +348,12 @@ exports.getLeaves = async (req, res) => {
             filter = { applicantId: profile._id };
         }
 
-        const leaves = await Leave.find(filter).sort({ createdAt: -1 });
+        const { items: leaves, pagination } = await paginateQuery(
+            Leave,
+            filter,
+            (query) => query.sort({ createdAt: -1 }),
+            req.query
+        );
 
         const studentApplicantIds = leaves
             .filter((l) => l.applicantType === "STUDENT")
@@ -231,12 +392,16 @@ exports.getLeaves = async (req, res) => {
             return obj;
         });
 
-        res.status(200).json({
+        return res.status(200).json({
             success: true,
+            page: pagination.page,
+            limit: pagination.limit,
+            total: pagination.total,
+            totalPages: pagination.totalPages,
             leaves: enrichedLeaves
         });
     } catch (error) {
-        res.status(500).json({
+        return res.status(500).json({
             success: false,
             message: "Unable to retrieve leave requests"
         });
@@ -246,47 +411,51 @@ exports.getLeaves = async (req, res) => {
 // Teacher Recommendation
 exports.recommendLeave = async (req, res) => {
     try {
-        const leave = await Leave.findById(req.params.id);
-        if (!leave) {
-            return res.status(404).json({
-                success: false,
-                message: "Leave not found"
-            });
-        }
-        if (leave.status !== "PENDING_TEACHER") {
-            return res.status(400).json({
-                success: false,
-                message: "Only pending teacher leaves can be recommended"
-            });
-        }
+        const result = await transitionAndNotify({
+            leaveId: req.params.id,
+            initialFilter: { status: "PENDING_TEACHER" },
+            recoveryFilter: { status: "PENDING_HOD", teacherApproval: true },
+            transitionSet: { teacherApproval: true, status: "PENDING_HOD" },
+            rollbackSet: { teacherApproval: false, status: "PENDING_TEACHER" },
+            sentField: "recommendationNotificationSent",
+            conflictMessage: "Only pending teacher leaves can be recommended",
+            notify: async (leave, session, markNotificationDelivered) => {
+                await ensureNotification({
+                    recipientId: leave.applicantId,
+                    recipientRole: leave.applicantType,
+                    title: "Leave Recommended",
+                    message: "Your leave request has been recommended to HOD.",
+                    eventKey: `LEAVE_RECOMMENDED_APPLICANT:${leave._id}`,
+                    session
+                });
+                markNotificationDelivered();
 
-        leave.teacherApproval = true;
-        leave.status = "PENDING_HOD";
-        await leave.save();
-
-        await Notification.create({
-            recipientId: leave.applicantId,
-            recipientRole: leave.applicantType,
-            title: "Leave Recommended",
-            message: "Your leave request has been recommended to HOD."
+                const applicantInfo = await resolveApplicantDepartment(leave);
+                if (applicantInfo && applicantInfo.departmentName) {
+                    await notifyDepartmentHods(
+                        applicantInfo.departmentName,
+                        "Leave Recommended for Approval",
+                        `${applicantInfo.applicantName || "A student"}'s leave request has been recommended by the Class Teacher.`,
+                        { session, eventKeyPrefix: `LEAVE_RECOMMENDED_HOD:${leave._id}` }
+                    );
+                }
+            }
         });
 
-        const applicantInfo = await resolveApplicantDepartment(leave);
-        if (applicantInfo && applicantInfo.departmentName) {
-            await notifyDepartmentHods(
-                applicantInfo.departmentName,
-                "Leave Recommended for Approval",
-                `${applicantInfo.applicantName || "A student"}'s leave request has been recommended by the Class Teacher.`
-            );
+        if (result.statusCode !== 200) {
+            return res.status(result.statusCode).json({
+                success: false,
+                message: result.message
+            });
         }
 
-        res.status(200).json({
+        return res.status(200).json({
             success: true,
             message: "Leave recommended to HOD",
-            leave
+            leave: result.leave
         });
     } catch (error) {
-        res.status(500).json({
+        return res.status(500).json({
             success: false,
             message: "Internal server error"
         });
@@ -296,33 +465,40 @@ exports.recommendLeave = async (req, res) => {
 // HOD Approval
 exports.approveLeave = async (req, res) => {
     try {
-        const leave = await Leave.findById(req.params.id);
-        if (!leave) {
-            return res.status(404).json({
+        const result = await transitionAndNotify({
+            leaveId: req.params.id,
+            initialFilter: { status: "PENDING_HOD" },
+            recoveryFilter: { status: "APPROVED" },
+            transitionSet: { hodApproval: true, status: "APPROVED", approvedBy: req.user.userId },
+            rollbackSet: { hodApproval: false, status: "PENDING_HOD", approvedBy: null },
+            sentField: "approvalNotificationSent",
+            conflictMessage: "Only leaves pending HOD approval can be approved",
+            notify: async (leave, session) => {
+                await ensureNotification({
+                    recipientId: leave.applicantId,
+                    recipientRole: leave.applicantType,
+                    title: "Leave Approved",
+                    message: "Your leave request has been approved by HOD.",
+                    eventKey: `LEAVE_APPROVED:${leave._id}`,
+                    session
+                });
+            }
+        });
+
+        if (result.statusCode !== 200) {
+            return res.status(result.statusCode).json({
                 success: false,
-                message: "Leave not found"
+                message: result.message
             });
         }
 
-        leave.hodApproval = true;
-        leave.status = "APPROVED";
-        leave.approvedBy = req.user.userId;
-        await leave.save();
-
-        await Notification.create({
-            recipientId: leave.applicantId,
-            recipientRole: leave.applicantType,
-            title: "Leave Approved",
-            message: "Your leave request has been approved by HOD."
-        });
-
-        res.status(200).json({
+        return res.status(200).json({
             success: true,
             message: "Leave approved",
-            leave
+            leave: result.leave
         });
     } catch (error) {
-        res.status(500).json({
+        return res.status(500).json({
             success: false,
             message: "Internal server error"
         });
@@ -332,32 +508,45 @@ exports.approveLeave = async (req, res) => {
 // Reject Leave
 exports.rejectLeave = async (req, res) => {
     try {
-        const leave = await Leave.findById(req.params.id);
-        if (!leave) {
-            return res.status(404).json({
+        const result = await transitionAndNotify({
+            leaveId: req.params.id,
+            initialFilter: { status: { $in: ["PENDING_TEACHER", "PENDING_HOD"] } },
+            recoveryFilter: { status: "REJECTED" },
+            transitionSet: { status: "REJECTED", approvedBy: req.user.userId },
+            rollbackSet: (leave) => ({
+                status: leave.applicantType === "TEACHER" || leave.teacherApproval
+                    ? "PENDING_HOD"
+                    : "PENDING_TEACHER",
+                approvedBy: null
+            }),
+            sentField: "rejectionNotificationSent",
+            conflictMessage: "Only pending leaves can be rejected",
+            notify: async (leave, session) => {
+                await ensureNotification({
+                    recipientId: leave.applicantId,
+                    recipientRole: leave.applicantType,
+                    title: "Leave Rejected",
+                    message: "Your leave request has been rejected by HOD.",
+                    eventKey: `LEAVE_REJECTED:${leave._id}`,
+                    session
+                });
+            }
+        });
+
+        if (result.statusCode !== 200) {
+            return res.status(result.statusCode).json({
                 success: false,
-                message: "Leave not found"
+                message: result.message
             });
         }
 
-        leave.status = "REJECTED";
-        leave.approvedBy = req.user.userId;
-        await leave.save();
-
-        await Notification.create({
-            recipientId: leave.applicantId,
-            recipientRole: leave.applicantType,
-            title: "Leave Rejected",
-            message: "Your leave request has been rejected by HOD."
-        });
-
-        res.status(200).json({
+        return res.status(200).json({
             success: true,
             message: "Leave rejected",
-            leave
+            leave: result.leave
         });
     } catch (error) {
-        res.status(500).json({
+        return res.status(500).json({
             success: false,
             message: "Internal server error"
         });

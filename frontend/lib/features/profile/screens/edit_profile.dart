@@ -252,6 +252,14 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                                       email: _emailController.text.trim(),
                                       phone: _phoneController.text.trim(),
                                     );
+                              } catch (e) {
+                                if (!context.mounted) return;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text('Unable to save profile: $e'),
+                                  ),
+                                );
+                                return;
                               } finally {
                                 if (mounted) {
                                   setState(() => _isUploading = false);

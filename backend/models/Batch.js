@@ -5,7 +5,6 @@ const batchSchema = new mongoose.Schema({
     batchName: {
         type: String,
         required: true,
-        unique: true,
         trim: true
     },
 
@@ -57,6 +56,8 @@ const batchSchema = new mongoose.Schema({
 }, {
     timestamps: true
 });
+
+batchSchema.index({ batchName: 1, department: 1 }, { unique: true });
 
 module.exports = mongoose.model(
     "Batch",

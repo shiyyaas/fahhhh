@@ -1,5 +1,8 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../features/auth/providers/auth_provider.dart';
+import '../../features/auth/models/auth_state.dart';
 
 // Screens
 import '../../features/auth/screens/splash_screen.dart';
@@ -36,8 +39,25 @@ import '../../features/department/screens/teacher_attendance_history_screen.dart
 import '../../features/profile/screens/attendance_history_screen.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
-  return GoRouter(
+  final authChanges = ValueNotifier<AuthState>(ref.read(authNotifierProvider));
+  ref.listen<AuthState>(
+    authNotifierProvider,
+    (_, next) => authChanges.value = next,
+  );
+  final router = GoRouter(
     initialLocation: '/',
+    refreshListenable: authChanges,
+    redirect: (context, state) {
+      final unauthenticated = ref.read(authNotifierProvider) is! Authenticated;
+      final location = state.uri.path;
+      if (unauthenticated && location != '/login' && location != '/') {
+        return '/login';
+      }
+      if (!unauthenticated && location == '/login') {
+        return '/home';
+      }
+      return null;
+    },
     routes: [
       GoRoute(path: '/', builder: (context, state) => const SplashScreen()),
       GoRoute(path: '/login', builder: (context, state) => const LoginPage()),
@@ -78,7 +98,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/department-class/:classId',
         builder: (context, state) {
           final classId = state.pathParameters['classId']!;
-          return DepartmentClassScreen(classId: Uri.decodeComponent(classId));
+          final decodedClassId = Uri.decodeComponent(classId);
+          return DepartmentClassScreen(
+            classId: decodedClassId,
+            className: state.uri.queryParameters['name'] ?? decodedClassId,
+          );
         },
       ),
       // Subject Details Route - outside StatefulShellRoute to hide bottom navigation bar completely
@@ -94,6 +118,8 @@ final routerProvider = Provider<GoRouter>((ref) {
           return SubjectDetailsScreen(
             subjectName: subjectName,
             className: className,
+            batchId: state.uri.queryParameters['batchId'],
+            subjectId: state.uri.queryParameters['id'],
           );
         },
       ),
@@ -105,7 +131,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           final subjectName = Uri.decodeComponent(
             state.pathParameters['subjectName']!,
           );
-          return SubjectClassListsScreen(subjectName: subjectName);
+          return SubjectClassListsScreen(
+            subjectName: subjectName,
+            subjectId: state.uri.queryParameters['id'],
+          );
         },
       ),
       // Inbox Route - outside StatefulShellRoute to hide bottom navigation bar completely
@@ -300,4 +329,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
     ],
   );
+  ref.onDispose(() {
+    router.dispose();
+    authChanges.dispose();
+  });
+  return router;
 });

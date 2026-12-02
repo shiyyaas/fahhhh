@@ -4,6 +4,7 @@ const Student = require("../models/Student");
 const Batch = require("../models/Batch");
 const User = require("../models/User");
 const { formatAttendancePercentage } = require("../utils/attendanceCalculations");
+const { computeAttendanceStats } = require("../utils/attendanceStats");
 const {
   initPDFResponse,
   drawBorder,
@@ -13,46 +14,6 @@ const {
   drawFooter,
   drawSignatures
 } = require("../utils/pdfHelpers");
-
-// Helper to compute attendance stats dynamically for an array of student IDs
-async function computeAttendanceStats(studentIds) {
-  if (!studentIds || studentIds.length === 0) return {};
-  try {
-    const stats = await Attendance.aggregate([
-      { $match: { student: { $in: studentIds } } },
-      {
-        $group: {
-          _id: "$student",
-          totalClasses: { $sum: 1 },
-          presentClasses: { $sum: { $cond: [{ $eq: ["$status", "Present"] }, 1, 0] } },
-          lateClasses: { $sum: { $cond: [{ $eq: ["$status", "Late"] }, 1, 0] } },
-          absentClasses: { $sum: { $cond: [{ $eq: ["$status", "Absent"] }, 1, 0] } }
-        }
-      }
-    ]);
-    const map = {};
-    if (Array.isArray(stats)) {
-      stats.forEach((s) => {
-        if (s && s._id) {
-          map[s._id.toString()] = s;
-        }
-      });
-    }
-    return map;
-  } catch (_) {
-    // Fallback if aggregate is unavailable in mock environment
-    const map = {};
-    for (const sid of studentIds) {
-      const records = await Attendance.find({ student: sid });
-      const totalClasses = records.length;
-      const presentClasses = records.filter((r) => r.status === "Present").length;
-      const lateClasses = records.filter((r) => r.status === "Late").length;
-      const absentClasses = records.filter((r) => r.status === "Absent").length;
-      map[sid.toString()] = { _id: sid, totalClasses, presentClasses, lateClasses, absentClasses };
-    }
-    return map;
-  }
-}
 
 // Helper to determine condonation eligibility based on business rules:
 // 1. totalClasses === 0 -> NO_ATTENDANCE_DATA
@@ -108,7 +69,7 @@ async function getEvaluatedEligibleStudents(req) {
     .lean();
 
   const studentIds = students.map((s) => s._id);
-  const attendanceMap = await computeAttendanceStats(studentIds);
+  const attendanceMap = await computeAttendanceStats(Attendance, studentIds);
   const latePolicy = process.env.LATE_AS || "present";
 
   const evaluated = students.map((s) => {
@@ -159,7 +120,7 @@ exports.getEligibleStudents = async (req, res) => {
     const { eligibleStudents } = await getEvaluatedEligibleStudents(req);
 
     const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
-    const limit = Math.max(parseInt(req.query.limit, 10) || 20, 1);
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 100);
     const totalEligible = eligibleStudents.length;
     const totalPages = Math.ceil(totalEligible / limit) || 1;
     const paginatedData = eligibleStudents.slice((page - 1) * limit, page * limit);
@@ -215,7 +176,7 @@ exports.getStudentEligibility = async (req, res) => {
       return res.status(403).json({ success: false, message: "Forbidden" });
     }
 
-    const statsMap = await computeAttendanceStats([student._id]);
+    const statsMap = await computeAttendanceStats(Attendance, [student._id]);
     const s = statsMap[student._id.toString()] || {
       totalClasses: 0,
       presentClasses: 0,

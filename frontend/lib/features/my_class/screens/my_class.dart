@@ -37,9 +37,13 @@ class _MyClassState extends ConsumerState<MyClass> {
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider).user;
-    final classId = user?.assignedClassId ?? user?.className ?? 'S2 BCA';
-
-    final students = _buildStudents(classId);
+    final classId =
+        user?.assignedClassId ??
+        user?.assignedClassName ??
+        user?.className ??
+        '';
+    final className = user?.assignedClassName ?? user?.className ?? classId;
+    final studentsAsync = ref.watch(departmentStudentsProvider(classId));
     final subjects = _buildSubjects(classId);
 
     return Scaffold(
@@ -48,7 +52,7 @@ class _MyClassState extends ConsumerState<MyClass> {
           children: [
             const SizedBox(height: 8),
             _MyClassHeader(
-              classId: classId,
+              classId: className,
               selectedSegmentIndex: _selectedTab,
             ),
             const SizedBox(height: 14),
@@ -60,18 +64,45 @@ class _MyClassState extends ConsumerState<MyClass> {
             const SizedBox(height: 14),
             Expanded(
               child: _selectedTab == 0
-                  ? _StudentsTab(students: students, classId: classId)
-                  : _SubjectsTab(subjects: subjects, classId: classId),
+                  ? studentsAsync.when(
+                      loading: () =>
+                          const Center(child: CircularProgressIndicator()),
+                      error: (error, _) => Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'Unable to load class roster: $error',
+                                textAlign: TextAlign.center,
+                              ),
+                              TextButton(
+                                onPressed: () => ref.invalidate(
+                                  departmentStudentsProvider(classId),
+                                ),
+                                child: const Text('Retry'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      data: (students) => _StudentsTab(
+                        students: students,
+                        classId: classId,
+                        className: className,
+                      ),
+                    )
+                  : _SubjectsTab(
+                      subjects: subjects,
+                      classId: classId,
+                      className: className,
+                    ),
             ),
           ],
         ),
       ),
     );
-  }
-
-  List<DepartmentStudent> _buildStudents(String classId) {
-    final studentsAsync = ref.watch(departmentStudentsProvider(classId));
-    return studentsAsync.value ?? [];
   }
 
   List<DepartmentSubject> _buildSubjects(String classId) {
@@ -132,7 +163,12 @@ class _MyClassHeader extends StatelessWidget {
 class _StudentsTab extends StatefulWidget {
   final List<DepartmentStudent> students;
   final String classId;
-  const _StudentsTab({required this.students, required this.classId});
+  final String className;
+  const _StudentsTab({
+    required this.students,
+    required this.classId,
+    required this.className,
+  });
 
   @override
   State<_StudentsTab> createState() => _StudentsTabState();
@@ -205,25 +241,33 @@ class _StudentsTabState extends State<_StudentsTab> {
         ),
         const SizedBox(height: 6),
         Expanded(
-          child: ListView.builder(
-            padding: const EdgeInsets.only(bottom: 110),
-            itemCount: students.length,
-            itemBuilder: (context, index) {
-              final student = students[index];
-              return StudentListTile(
-                student: student,
-                onTap: () {
-                  if (!context.mounted) return;
-                  context.push(
-                    '/student-profile/${Uri.encodeComponent(widget.classId)}/'
-                    '${Uri.encodeComponent(student.rollNumber)}/'
-                    '${Uri.encodeComponent(student.name)}'
-                    '?avatar=${Uri.encodeComponent(student.avatar ?? '')}',
-                  );
-                },
-              );
-            },
-          ),
+          child: students.isEmpty
+              ? Center(
+                  child: Text(
+                    query.isNotEmpty
+                        ? 'No students match your search.'
+                        : 'No students found for this class.',
+                  ),
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.only(bottom: 110),
+                  itemCount: students.length,
+                  itemBuilder: (context, index) {
+                    final student = students[index];
+                    return StudentListTile(
+                      student: student,
+                      onTap: () {
+                        if (!context.mounted) return;
+                        context.push(
+                          '/student-profile/${Uri.encodeComponent(widget.className)}/'
+                          '${Uri.encodeComponent(student.rollNumber)}/'
+                          '${Uri.encodeComponent(student.name)}'
+                          '?avatar=${Uri.encodeComponent(student.avatar ?? '')}',
+                        );
+                      },
+                    );
+                  },
+                ),
         ),
       ],
     );
@@ -233,7 +277,13 @@ class _StudentsTabState extends State<_StudentsTab> {
 class _SubjectsTab extends StatefulWidget {
   final List<DepartmentSubject> subjects;
   final String classId;
-  const _SubjectsTab({required this.subjects, required this.classId});
+  final String className;
+
+  const _SubjectsTab({
+    required this.subjects,
+    required this.classId,
+    required this.className,
+  });
 
   @override
   State<_SubjectsTab> createState() => _SubjectsTabState();
@@ -320,7 +370,10 @@ class _SubjectsTabState extends State<_SubjectsTab> {
                 onTap: () {
                   if (!context.mounted) return;
                   context.push(
-                    '/subject-details/${Uri.encodeComponent(subject.name)}/${Uri.encodeComponent(widget.classId)}',
+                    '/subject-details/${Uri.encodeComponent(subject.name)}/'
+                    '${Uri.encodeComponent(widget.className)}'
+                    '?batchId=${Uri.encodeComponent(widget.classId)}'
+                    '&id=${Uri.encodeComponent(subject.id ?? "")}',
                   );
                 },
               );

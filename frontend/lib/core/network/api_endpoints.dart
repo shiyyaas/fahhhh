@@ -5,9 +5,13 @@ class ApiEndpoints {
   static String get baseUrl => '$serverBaseUrl/api';
 
   static String get serverBaseUrl {
+    const configuredUrl = String.fromEnvironment('API_BASE_URL');
+    if (configuredUrl.isNotEmpty) {
+      return configuredUrl.replaceFirst(RegExp(r'/+$'), '');
+    }
     if (kIsWeb) return 'http://localhost:5000';
     try {
-      if (Platform.isAndroid) return 'http://10.193.30.133:5000';
+      if (Platform.isAndroid) return 'http://10.0.2.2:5000';
     } catch (_) {
       // In web or environments where dart:io Platform is unavailable
     }
@@ -35,6 +39,7 @@ class ApiEndpoints {
   static const String batches = '/batches';
   static String promoteBatch(String id) => '/batches/$id/promote';
   static String assignClassTeacher(String id) => '/batches/$id/class-teacher';
+  static String batchStudents(String id) => '/batches/$id/students';
 
   // Teachers
   static const String teachers = '/teachers';

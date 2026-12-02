@@ -16,7 +16,6 @@ import '../../../core/widgets/app_screen_scaffold.dart';
 import 'package:fahhhh/features/department/widgets/student_list_tile.dart';
 
 //Models
-import 'package:fahhhh/features/department/models/department_student.dart';
 import 'package:fahhhh/features/department/models/department_subject.dart';
 
 //Providers
@@ -34,12 +33,14 @@ import 'package:printing/printing.dart';
 class SubjectDetailsScreen extends ConsumerStatefulWidget {
   final String subjectName;
   final String className;
+  final String? batchId;
   final String? subjectId;
 
   const SubjectDetailsScreen({
     super.key,
     required this.subjectName,
     required this.className,
+    this.batchId,
     this.subjectId,
   });
 
@@ -75,16 +76,56 @@ class _SubjectDetailsScreenState extends ConsumerState<SubjectDetailsScreen> {
     'December',
   ];
 
-  List<DepartmentStudent> get _students {
+  @override
+  Widget build(BuildContext context) {
     final studentsAsync = ref.watch(
       departmentStudentsProvider(widget.className),
     );
-    return studentsAsync.value ?? [];
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final rawStudents = _students;
+    final backHeader = AppBackHeader(
+      title: widget.subjectName,
+      subtitle: widget.className,
+      onBack: () => context.pop(),
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+    );
+    if (studentsAsync.isLoading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (studentsAsync.hasError) {
+      return Scaffold(
+        body: AppScreenScaffold(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: 8),
+              backHeader,
+              Expanded(
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Unable to load students: ${studentsAsync.error}',
+                          textAlign: TextAlign.center,
+                        ),
+                        TextButton(
+                          onPressed: () => ref.invalidate(
+                            departmentStudentsProvider(widget.className),
+                          ),
+                          child: const Text('Retry'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    final rawStudents = studentsAsync.value ?? [];
     final query = _query.trim().toLowerCase();
     final students = rawStudents
         .where(
@@ -112,12 +153,7 @@ class _SubjectDetailsScreenState extends ConsumerState<SubjectDetailsScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const SizedBox(height: 8),
-              AppBackHeader(
-                title: widget.subjectName,
-                subtitle: widget.className,
-                onBack: () => context.pop(),
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-              ),
+              backHeader,
               const SizedBox(height: 10),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 29),
@@ -169,6 +205,11 @@ class _SubjectDetailsScreenState extends ConsumerState<SubjectDetailsScreen> {
                 ),
               ),
               const SizedBox(height: 6),
+              if (students.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(child: Text('No students found.')),
+                ),
               for (final student in students)
                 StudentListTile(
                   student: student,
