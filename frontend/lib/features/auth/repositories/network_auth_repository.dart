@@ -1,5 +1,5 @@
 import 'package:dio/dio.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../models/current_user.dart';
@@ -8,18 +8,14 @@ import 'auth_repository.dart';
 
 class NetworkAuthRepository implements AuthRepository {
   final ApiClient _apiClient;
-  final SharedPreferences _prefs;
 
-  NetworkAuthRepository({
-    required ApiClient apiClient,
-    required SharedPreferences prefs,
-  }) : _apiClient = apiClient,
-       _prefs = prefs;
+  NetworkAuthRepository({required ApiClient apiClient})
+    : _apiClient = apiClient;
 
   @override
   Future<CurrentUser> login(String email, String password) async {
     final trimmedEmail = email.trim();
-    final trimmedPassword = password.trim();
+    final trimmedPassword = password;
 
     if (trimmedEmail.isEmpty) {
       throw Exception("Email cannot be empty");
@@ -41,7 +37,7 @@ class NetworkAuthRepository implements AuthRepository {
 
       final token = data['token'] as String?;
       if (token != null) {
-        await _prefs.setString('auth_token', token);
+        await _apiClient.saveSessionToken(token);
       }
 
       final userMap = data['user'] as Map<String, dynamic>;

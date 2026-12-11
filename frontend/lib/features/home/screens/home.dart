@@ -15,7 +15,6 @@ import 'package:fahhhh/features/home/widgets/timetable_card.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../auth/models/user_role.dart';
 import '../../timetable/providers/timetable_provider.dart';
-import '../../timetable/models/timetable_slot.dart';
 
 class Home extends ConsumerWidget {
   const Home({super.key});
@@ -37,11 +36,9 @@ class Home extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final auth = ref.watch(authProvider);
-    final user = auth.user;
     final isStudent = auth.role == UserRole.student;
-    final isTeacher = auth.role == UserRole.teacher;
-
     final selectedDate = ref.watch(selectedDateProvider);
+    final timetableAsync = ref.watch(homeTimetableProvider);
 
     final today = DateTime.now();
     final todayZero = DateTime(today.year, today.month, today.day);
@@ -57,100 +54,6 @@ class Home extends ConsumerWidget {
     // Saturday or Sunday holiday check
     final bool isWeekend =
         selectedDate.weekday == 6 || selectedDate.weekday == 7;
-
-    // ── Resolve real timetable from backend based on role ──────────────────
-    List<TimetableSlot> timetable = [];
-    bool isLoadingTimetable = false;
-
-    if (isStudent) {
-      // Use batch name from user profile. batchTimetableProvider takes a
-      // batchId — but our backend /api/timetable/batch/:batchId takes the
-      // MongoDB ObjectId. Since the student's className stores the batch name
-      // (e.g. "S2 BCA") we use allTimetableProvider and filter client-side.
-      final allAsync = ref.watch(allTimetableProvider);
-      allAsync.when(
-        data: (slots) => timetable = slots,
-        loading: () => isLoadingTimetable = true,
-        error: (_, __) => timetable = [],
-      );
-    } else if (isTeacher) {
-      // Teacher sees their own periods via name-match on allTimetable
-      final allAsync = ref.watch(allTimetableProvider);
-      allAsync.when(
-        data: (slots) => timetable = slots,
-        loading: () => isLoadingTimetable = true,
-        error: (_, __) => timetable = [],
-      );
-    } else {
-      // HOD: all timetable
-      final allAsync = ref.watch(allTimetableProvider);
-      allAsync.when(
-        data: (slots) => timetable = slots,
-        loading: () => isLoadingTimetable = true,
-        error: (_, __) => timetable = [],
-      );
-    }
-
-    // Filter slots by weekday
-    final filteredByDay = timetable
-        .where((slot) => slot.dayOfWeek == selectedDate.weekday)
-        .toList();
-
-    // Profile specific filtering
-    final List<TimetableSlot> displaySlots;
-    if (isStudent) {
-      final userClass = (user?.className ?? "S2 BCA").trim().toLowerCase();
-      displaySlots = filteredByDay.where((slot) {
-        final slotClass = slot.classId.trim().toLowerCase();
-        if (slotClass == userClass) return true;
-
-        final cleanUserClass = userClass.replaceAll(RegExp(r'[\s\.\-]'), '');
-        final cleanSlotClass = slotClass.replaceAll(RegExp(r'[\s\.\-]'), '');
-        if (cleanUserClass == cleanSlotClass) return true;
-
-        return false;
-      }).toList();
-    } else {
-      // Teacher / Class Teacher / HOD: Filter view by matching logged-in user's name
-      final teacherName = user?.name ?? "";
-      displaySlots = filteredByDay.where((slot) {
-        final cleanLoggedIn = teacherName.toLowerCase().trim();
-        final cleanSlot = slot.teacherName.toLowerCase().trim();
-
-        if (cleanLoggedIn == cleanSlot) return true;
-
-        final ignoreWords = {'ms', 'mr', 'miss', 'mrs', 'prof', 'dr'};
-
-        final loggedInTokens = cleanLoggedIn
-            .split(' ')
-            .map((t) => t.replaceAll('h', ''))
-            .where((t) => !ignoreWords.contains(t) && t.isNotEmpty)
-            .toList();
-
-        final slotTokens = cleanSlot
-            .split(' ')
-            .map((t) => t.replaceAll('h', ''))
-            .where((t) => !ignoreWords.contains(t) && t.isNotEmpty)
-            .toList();
-
-        for (final token1 in loggedInTokens) {
-          for (final token2 in slotTokens) {
-            if (token1 == token2) {
-              return true;
-            }
-          }
-        }
-
-        return false;
-      }).toList();
-    }
-
-    // Sort by start time so cards appear in schedule order
-    displaySlots.sort((a, b) {
-      final startA = a.startTime.hour * 60 + a.startTime.minute;
-      final startB = b.startTime.hour * 60 + b.startTime.minute;
-      return startA.compareTo(startB);
-    });
 
     return Scaffold(
       body: AppScreenScaffold(
@@ -196,52 +99,122 @@ class Home extends ConsumerWidget {
                         ],
                       ),
                     )
-                  : isLoadingTimetable
-                  ? const Center(child: CircularProgressIndicator())
-                  : displaySlots.isEmpty
-                  ? Center(
-                      child: Text(
-                        'No scheduled periods found for this day.',
-                        style: TextStyle(color: Colors.grey.shade500),
-                      ),
-                    )
-                  : ListView.builder(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      itemCount: displaySlots.length,
-                      itemBuilder: (context, index) {
-                        final slot = displaySlots[index];
-                        final isNow = _isPeriodNow(
-                          slot.startTime,
-                          slot.endTime,
-                          isToday,
-                        );
-
-                        return TimetableCard(
-                          subjectName: slot.subjectName,
-                          secondaryText: isStudent
-                              ? slot.teacherName
-                              : slot.classId,
-                          status: isStudent ? slot.studentStatus : slot.status,
-                          startTime: slot.startTime,
-                          endTime: slot.endTime,
-                          profileImage: isStudent
-                              ? "assets/images/student.png"
-                              : null,
-                          isStudent: isStudent,
-                          isToday: isToday,
-                          isFuture: isFuture,
-                          onTap: isStudent
-                              ? null
-                              : () {
-                                  if (!context.mounted) return;
-                                  if (isNow) {
-                                    context.push(
-                                      '/attendance-taking/${slot.id}',
-                                    );
-                                  } else {
-                                    context.push('/attendance-view/${slot.id}');
+                  : timetableAsync.when(
+                      loading: () =>
+                          const Center(child: CircularProgressIndicator()),
+                      error: (error, _) => Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'Unable to load timetable: $error',
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: 12),
+                              TextButton(
+                                onPressed: () {
+                                  final user = auth.user;
+                                  if (user?.isHOD ?? false) {
+                                    final teacherId =
+                                        user?.teacherId ?? user?.profileId;
+                                    if (teacherId != null &&
+                                        teacherId.isNotEmpty) {
+                                      ref.invalidate(
+                                        teacherTimetableProvider(teacherId),
+                                      );
+                                    }
+                                  } else if (user?.role == UserRole.student) {
+                                    final batchId = user?.batchId;
+                                    if (batchId != null && batchId.isNotEmpty) {
+                                      ref.invalidate(
+                                        batchTimetableProvider(batchId),
+                                      );
+                                    }
+                                  } else if (user != null) {
+                                    final teacherId =
+                                        user.teacherId ?? user.profileId;
+                                    if (teacherId != null &&
+                                        teacherId.isNotEmpty) {
+                                      ref.invalidate(
+                                        teacherTimetableProvider(teacherId),
+                                      );
+                                    }
                                   }
+                                  ref.invalidate(homeTimetableProvider);
                                 },
+                                child: const Text('Retry'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      data: (timetable) {
+                        final displaySlots =
+                            timetable
+                                .where(
+                                  (slot) =>
+                                      slot.dayOfWeek == selectedDate.weekday,
+                                )
+                                .toList()
+                              ..sort((a, b) {
+                                final startA =
+                                    a.startTime.hour * 60 + a.startTime.minute;
+                                final startB =
+                                    b.startTime.hour * 60 + b.startTime.minute;
+                                return startA.compareTo(startB);
+                              });
+                        if (displaySlots.isEmpty) {
+                          return Center(
+                            child: Text(
+                              'No scheduled periods found for this day.',
+                              style: TextStyle(color: Colors.grey.shade500),
+                            ),
+                          );
+                        }
+                        return ListView.builder(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          itemCount: displaySlots.length,
+                          itemBuilder: (context, index) {
+                            final slot = displaySlots[index];
+                            final isNow = _isPeriodNow(
+                              slot.startTime,
+                              slot.endTime,
+                              isToday,
+                            );
+                            return TimetableCard(
+                              subjectName: slot.subjectName,
+                              secondaryText: isStudent
+                                  ? slot.teacherName
+                                  : slot.classId,
+                              status: isStudent
+                                  ? slot.studentStatus
+                                  : slot.status,
+                              startTime: slot.startTime,
+                              endTime: slot.endTime,
+                              profileImage: isStudent
+                                  ? "assets/images/student.png"
+                                  : null,
+                              isStudent: isStudent,
+                              isToday: isToday,
+                              isFuture: isFuture,
+                              onTap: isStudent
+                                  ? null
+                                  : () {
+                                      if (!context.mounted) return;
+                                      if (isNow) {
+                                        context.push(
+                                          '/attendance-taking/${slot.id}',
+                                        );
+                                      } else {
+                                        context.push(
+                                          '/attendance-view/${slot.id}',
+                                        );
+                                      }
+                                    },
+                            );
+                          },
                         );
                       },
                     ),

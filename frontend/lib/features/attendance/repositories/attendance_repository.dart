@@ -121,13 +121,11 @@ class AttendanceRepository {
   Future<List<dynamic>> getBatchAttendance(String batchId) async {
     if (batchId.isEmpty) return [];
     try {
-      final response = await _apiClient.dio.get(
+      return await _apiClient.getAllPages(
         ApiEndpoints.batchAttendance(batchId),
+        listKey: 'attendance',
+        errorMessage: 'Unable to load batch attendance',
       );
-      if (response.data['success'] == true) {
-        return (response.data['attendance'] as List?) ?? [];
-      }
-      return [];
     } catch (e) {
       debugPrint('[AttendanceRepository] getBatchAttendance error: $e');
       return [];
@@ -138,13 +136,11 @@ class AttendanceRepository {
   Future<List<dynamic>> getSubjectAttendance(String subjectId) async {
     if (subjectId.isEmpty) return [];
     try {
-      final response = await _apiClient.dio.get(
+      return await _apiClient.getAllPages(
         ApiEndpoints.subjectAttendance(subjectId),
+        listKey: 'attendance',
+        errorMessage: 'Unable to load subject attendance',
       );
-      if (response.data['success'] == true) {
-        return (response.data['attendance'] as List?) ?? [];
-      }
-      return [];
     } catch (e) {
       debugPrint('[AttendanceRepository] getSubjectAttendance error: $e');
       return [];
@@ -155,13 +151,11 @@ class AttendanceRepository {
   Future<List<dynamic>> getStudentAttendance(String studentId) async {
     if (studentId.isEmpty) return [];
     try {
-      final response = await _apiClient.dio.get(
+      return await _apiClient.getAllPages(
         ApiEndpoints.studentAttendance(studentId),
+        listKey: 'attendance',
+        errorMessage: 'Unable to load student attendance',
       );
-      if (response.data['success'] == true) {
-        return (response.data['attendance'] as List?) ?? [];
-      }
-      return [];
     } catch (e) {
       debugPrint('[AttendanceRepository] getStudentAttendance error: $e');
       return [];

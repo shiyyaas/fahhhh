@@ -2,6 +2,7 @@ require('dotenv').config();
 
 const express = require('express');
 const cors = require('cors');
+const helmet = require('helmet');
 const path = require('path');
 
 const connectDB = require('./config/db');
@@ -28,7 +29,7 @@ if (typeof process.env.JWT_SECRET !== 'string' || Buffer.byteLength(process.env.
   throw new Error('JWT_SECRET must be configured with at least 32 bytes');
 }
 
-connectDB();
+app.disable('x-powered-by');
 
 const allowedOrigins = (process.env.CORS_ORIGINS || '')
   .split(',')
@@ -44,21 +45,41 @@ app.use(cors({
   },
 }));
 
+app.use(helmet({
+  hsts: process.env.ENABLE_HSTS === 'true'
+    ? { maxAge: 15552000, includeSubDomains: true }
+    : false,
+  referrerPolicy: { policy: 'no-referrer' },
+  frameguard: { action: 'deny' },
+}));
+
 app.use((req, res, next) => {
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'DENY');
-  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   next();
 });
 
 app.use(express.json({ limit: '1mb' }));
 
-// Static uploads
+app.use((req, res, next) => {
+  req.body ??= {};
+  next();
+});
+
+// Avatar URLs are loaded directly by image widgets that cannot attach auth headers.
 app.use('/uploads', express.static(path.join(__dirname, 'uploads'), {
   dotfiles: 'deny',
   index: false,
   redirect: false,
 }));
+
+const resetPagePath = path.join(__dirname, 'public', 'reset-password');
+app.get('/reset-password', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.sendFile('index.html', { root: resetPagePath });
+});
+app.get('/reset-password/reset.js', (req, res) => {
+  res.sendFile('reset.js', { root: resetPagePath });
+});
 
 // API routes
 app.use('/api/auth', authRoutes);
@@ -80,14 +101,28 @@ app.get('/', (req, res) => {
   res.send('Attendance ERP API Running');
 });
 
+// JSON 404 handler for unknown routes and missing static files
+app.use((req, res) => {
+  return res.status(404).json({
+    success: false,
+    message: 'Route not found',
+  });
+});
+
 // Error handling middleware
 app.use((error, req, res, next) => {
   if (res.headersSent) return next(error);
-  const status = error.code === 'LIMIT_FILE_SIZE' || error.type === 'entity.too.large'
-    ? 413
-    : error.name === 'MulterError' || error.message === 'Only JPG, PNG and WEBP images are allowed' || error.type === 'entity.parse.failed'
-      ? 400
-      : 500;
+  const message = String(error && error.message ? error.message : '');
+  const isTooLarge = error.code === 'LIMIT_FILE_SIZE' || error.type === 'entity.too.large';
+  const isBadRequest =
+    error.status === 400 ||
+    error.statusCode === 400 ||
+    error instanceof SyntaxError ||
+    error.type === 'entity.parse.failed' ||
+    error.name === 'MulterError' ||
+    /multipart|boundary|unexpected end of form|Only JPG, PNG and WEBP/i.test(message);
+
+  const status = isTooLarge ? 413 : isBadRequest ? 400 : 500;
   return res.status(status).json({
     success: false,
     message: status === 413
@@ -100,7 +135,16 @@ app.use((error, req, res, next) => {
 
 module.exports = app;
 
-const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
-  console.log(`Server running on ${PORT}`);
-});
+if (require.main === module) {
+  const PORT = process.env.PORT || 5000;
+  connectDB()
+    .then(() => {
+      app.listen(PORT, () => {
+        console.log(`Server running on ${PORT}`);
+      });
+    })
+    .catch((error) => {
+      console.error('Failed to start server', error);
+      process.exit(1);
+    });
+}

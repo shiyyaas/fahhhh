@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 // provider
 import 'package:fahhhh/features/auth/providers/auth_provider.dart';
@@ -141,16 +140,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                 .read(authNotifierProvider.notifier)
                                 .login(email, password);
 
+                            if (!context.mounted) return;
                             final latestState = ref.read(authNotifierProvider);
 
                             if (latestState is AuthenticationFailed) {
                               throw Exception(latestState.message);
-                            }
-
-                            if (!context.mounted) return;
-
-                            if (latestState is Authenticated) {
-                              context.go('/home');
                             }
                           } catch (e) {
                             if (!context.mounted) return;

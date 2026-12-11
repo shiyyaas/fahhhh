@@ -285,7 +285,8 @@ class _AttendanceTakingScreenState
   Widget build(BuildContext context) {
     TimetableSlot? slot;
     final localSlots = ref.watch(timetableNotifierProvider);
-    final allSlots = ref.watch(allTimetableProvider).value ?? [];
+    final timetableAsync = ref.watch(currentUserTimetableProvider);
+    final allSlots = timetableAsync.value ?? [];
     try {
       slot = localSlots.firstWhere((s) => s.id == widget.slotId);
     } catch (_) {
@@ -297,14 +298,76 @@ class _AttendanceTakingScreenState
     }
 
     if (slot == null) {
+      if (timetableAsync.isLoading) {
+        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      }
+      if (timetableAsync.hasError) {
+        return Scaffold(
+          appBar: AppBar(title: const Text("Schedule error")),
+          body: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    "Unable to load schedule: ${timetableAsync.error}",
+                    textAlign: TextAlign.center,
+                  ),
+                  TextButton(
+                    onPressed: () =>
+                        ref.invalidate(currentUserTimetableProvider),
+                    child: const Text("Retry"),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      }
       return Scaffold(
         appBar: AppBar(title: const Text("Error")),
         body: const Center(child: Text("Schedule slot not found")),
       );
     }
 
-    final studentsAsync = ref.watch(departmentStudentsProvider(slot.classId));
+    final initialBatchId = _resolveBatchId(slot, const []);
+    final studentsAsync = ref.watch(departmentStudentsProvider(initialBatchId));
+    if (studentsAsync.isLoading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (studentsAsync.hasError) {
+      return Scaffold(
+        appBar: AppBar(title: const Text("Roster error")),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  "Unable to load students: ${studentsAsync.error}",
+                  textAlign: TextAlign.center,
+                ),
+                TextButton(
+                  onPressed: () => ref.invalidate(
+                    departmentStudentsProvider(initialBatchId),
+                  ),
+                  child: const Text("Retry"),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     final students = studentsAsync.value ?? [];
+    if (students.isEmpty) {
+      return Scaffold(
+        appBar: AppBar(title: const Text("Attendance")),
+        body: const Center(child: Text("No students found for this batch.")),
+      );
+    }
     final selectedDate = ref.watch(selectedDateProvider);
 
     if (_lastSelectedDate != null && _lastSelectedDate != selectedDate) {

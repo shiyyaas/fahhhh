@@ -10,58 +10,11 @@ const {
     attendancePercentage,
     formatAttendancePercentage
 } = require("../utils/attendanceCalculations");
-
-// General Dashboard
-
-exports.getDashboardStats = async (req, res) => {
-    try {
-
-        const totalStudents =
-            await Student.countDocuments();
-
-        const totalTeachers =
-            await Teacher.countDocuments();
-
-        const totalDepartments =
-            await Department.countDocuments();
-
-        const totalSubjects =
-            await Subject.countDocuments();
-
-        const totalBatches =
-            await Batch.countDocuments();
-
-        const totalAttendanceRecords =
-            await Attendance.countDocuments();
-
-        res.status(200).json({
-            success: true,
-            stats: {
-                totalStudents,
-                totalTeachers,
-                totalDepartments,
-                totalSubjects,
-                totalBatches,
-                totalAttendanceRecords
-            }
-        });
-
-    } catch (error) {
-
-        res.status(500).json({
-            success: false,
-            message: "Internal server error"
-        });
-
-    }
-};
+const { computeAttendanceStats } = require("../utils/attendanceStats");
 
 // HOD Dashboard
-
 exports.getHodDashboard = async (req, res) => {
-
     try {
-
         const user = await User.findById(req.user.userId)
             .select("role department");
         const department = user && user.role === "HOD" && user.department
@@ -73,61 +26,48 @@ exports.getHodDashboard = async (req, res) => {
                 message: "Forbidden"
             });
         }
-        const totalStudents =
-            await Student.countDocuments({ department: user.department });
 
-        const totalTeachers =
-            await Teacher.countDocuments({ departments: department._id });
+        const [
+            totalStudents,
+            totalTeachers,
+            totalSubjects,
+            totalBatches,
+            students
+        ] = await Promise.all([
+            Student.countDocuments({ department: user.department }),
+            Teacher.countDocuments({ departments: department._id }),
+            Subject.countDocuments({ departments: department._id }),
+            Batch.countDocuments({ department: user.department }),
+            Student.find({ department: user.department }).select("_id")
+        ]);
 
-        const totalSubjects =
-            await Subject.countDocuments({ departments: department._id });
-
-        const totalBatches =
-            await Batch.countDocuments({ department: user.department });
-
-        const students =
-            await Student.find({ department: user.department });
-
+        const statsMap = await computeAttendanceStats(
+            Attendance,
+            students.map((s) => s._id)
+        );
+        const latePolicy = process.env.LATE_AS || "present";
         let totalDefaulters = 0;
 
         for (const student of students) {
-
-            const presentClasses =
-                await Attendance.countDocuments({
-                    student: student._id,
-                    status: "Present"
-                });
-
-            const lateClasses =
-                await Attendance.countDocuments({
-                    student: student._id,
-                    status: "Late"
-                });
-
-            const absentClasses =
-                await Attendance.countDocuments({
-                    student: student._id,
-                    status: "Absent"
-                });
-
-            const totalClasses = presentClasses + lateClasses + absentClasses;
+            const s = statsMap[String(student._id)] || {
+                totalClasses: 0,
+                presentClasses: 0,
+                lateClasses: 0,
+                absentClasses: 0
+            };
+            const totalClasses = s.totalClasses || (s.presentClasses + s.lateClasses + s.absentClasses);
             const percentage = attendancePercentage(
-                presentClasses,
-                lateClasses,
+                s.presentClasses,
+                s.lateClasses,
                 totalClasses,
-                process.env.LATE_AS || "present"
+                latePolicy
             );
-
-            if (
-                totalClasses > 0 &&
-                percentage < 75
-            ) {
+            if (totalClasses > 0 && percentage < 75) {
                 totalDefaulters++;
             }
-
         }
 
-        res.status(200).json({
+        return res.status(200).json({
             success: true,
             dashboard: {
                 totalStudents,
@@ -137,31 +77,19 @@ exports.getHodDashboard = async (req, res) => {
                 totalDefaulters
             }
         });
-
     } catch (error) {
-
-        res.status(500).json({
+        return res.status(500).json({
             success: false,
             message: "Internal server error"
         });
-
     }
-
 };
 
 // Teacher Dashboard
-
 exports.getTeacherDashboard = async (req, res) => {
-
     try {
-
-        const teacherId =
-            req.params.teacherId;
-
-        const teacher =
-            await Teacher.findById(
-                teacherId
-            );
+        const teacherId = req.params.teacherId;
+        const teacher = await Teacher.findById(teacherId);
 
         if (!teacher) {
             return res.status(404).json({
@@ -170,19 +98,12 @@ exports.getTeacherDashboard = async (req, res) => {
             });
         }
 
-        const subjectsAssigned =
-            await Subject.countDocuments({
-                teachers: teacher._id
-            });
+        const [subjectsAssigned, timetableEntries, departments] = await Promise.all([
+            Subject.countDocuments({ teachers: teacher._id }),
+            Timetable.countDocuments({ teacher: teacherId }),
+            Department.find({ _id: { $in: teacher.departments } }).select("departmentName")
+        ]);
 
-        const timetableEntries =
-            await Timetable.countDocuments({
-                teacher: teacherId
-            });
-
-        const departments = await Department.find({
-            _id: { $in: teacher.departments }
-        }).select("departmentName");
         const departmentNames = departments.map((department) => department.departmentName);
         const totalStudents = departmentNames.length
             ? await Student.countDocuments({
@@ -190,41 +111,28 @@ exports.getTeacherDashboard = async (req, res) => {
             })
             : 0;
 
-        res.status(200).json({
+        return res.status(200).json({
             success: true,
             dashboard: {
-                teacherName:
-                    teacher.teacherName,
+                teacherName: teacher.teacherName,
                 subjectsAssigned,
                 timetableEntries,
                 totalStudents
             }
         });
-
     } catch (error) {
-
-        res.status(500).json({
+        return res.status(500).json({
             success: false,
             message: "Internal server error"
         });
-
     }
-
 };
 
 // Student Dashboard
-
 exports.getStudentDashboard = async (req, res) => {
-
     try {
-
-        const studentId =
-            req.params.studentId;
-
-        const student =
-            await Student.findById(
-                studentId
-            ).populate("batchId");
+        const studentId = req.params.studentId;
+        const student = await Student.findById(studentId).populate("batchId");
 
         if (!student) {
             return res.status(404).json({
@@ -233,61 +141,42 @@ exports.getStudentDashboard = async (req, res) => {
             });
         }
 
-        const totalClasses =
-            await Attendance.countDocuments({
-                student: studentId
-            });
+        const statsMap = await computeAttendanceStats(
+            Attendance,
+            [student._id]
+        );
+        const s = statsMap[String(student._id)] || {
+            totalClasses: 0,
+            presentClasses: 0,
+            lateClasses: 0,
+            absentClasses: 0
+        };
+        const totalClasses = s.totalClasses || (s.presentClasses + s.lateClasses + s.absentClasses);
 
-        const presentClasses =
-            await Attendance.countDocuments({
-                student: studentId,
-                status: "Present"
-            });
-
-        const lateClasses =
-            await Attendance.countDocuments({
-            student: studentId,
-            status: "Late"
-            });
-
-        const absentClasses =
-            await Attendance.countDocuments({
-                student: studentId,
-                status: "Absent"
-            });
-
-        const attendancePercentage = formatAttendancePercentage(
-            presentClasses,
-            lateClasses,
+        const attendancePercentageValue = formatAttendancePercentage(
+            s.presentClasses,
+            s.lateClasses,
             totalClasses,
             process.env.LATE_AS || "present"
         );
 
-        res.status(200).json({
+        return res.status(200).json({
             success: true,
             dashboard: {
-                studentName:
-                    student.studentName,
-                registerNo:
-                    student.registerNo,
-                batch:
-                    student.batchId.batchName,
-                currentSemester:
-                    student.batchId.currentSemester,
-                presentClasses,
-                lateClasses,
-                absentClasses,
-                attendancePercentage
+                studentName: student.studentName,
+                registerNo: student.registerNo,
+                batch: student.batchId ? student.batchId.batchName : null,
+                currentSemester: student.batchId ? student.batchId.currentSemester : null,
+                presentClasses: s.presentClasses,
+                lateClasses: s.lateClasses,
+                absentClasses: s.absentClasses,
+                attendancePercentage: attendancePercentageValue
             }
         });
-
     } catch (error) {
-
-        res.status(500).json({
+        return res.status(500).json({
             success: false,
             message: "Internal server error"
         });
-
     }
-
 };

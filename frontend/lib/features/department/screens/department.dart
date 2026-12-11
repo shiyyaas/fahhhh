@@ -167,7 +167,8 @@ class _ClassesViewState extends State<_ClassesView> {
               onTap: () {
                 if (!context.mounted) return;
                 context.push(
-                  '/department-class/${Uri.encodeComponent(data.name)}',
+                  '/department-class/${Uri.encodeComponent(data.id ?? data.name)}'
+                  '?name=${Uri.encodeComponent(data.name)}',
                 );
               },
             ),

@@ -20,8 +20,13 @@ import '../../department/providers/department_provider.dart';
 /// opens the subject detail page for that class. Pushed route (hides bottom nav).
 class SubjectClassListsScreen extends ConsumerStatefulWidget {
   final String subjectName;
+  final String? subjectId;
 
-  const SubjectClassListsScreen({super.key, required this.subjectName});
+  const SubjectClassListsScreen({
+    super.key,
+    required this.subjectName,
+    this.subjectId,
+  });
 
   @override
   ConsumerState<SubjectClassListsScreen> createState() =>
@@ -114,10 +119,13 @@ class _SubjectClassListsScreenState
                 ClassListTile(
                   data: classData,
                   onTap: () {
-                    if (!context.mounted) return;
+                    final batchId = classData.id;
+                    if (!context.mounted || batchId == null) return;
                     context.push(
                       '/subject-details/${Uri.encodeComponent(widget.subjectName)}/'
-                      '${Uri.encodeComponent(classData.name)}',
+                      '${Uri.encodeComponent(classData.name)}'
+                      '?batchId=${Uri.encodeComponent(batchId)}'
+                      '&id=${Uri.encodeComponent(widget.subjectId ?? "")}',
                     );
                   },
                 ),

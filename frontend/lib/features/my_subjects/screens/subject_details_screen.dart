@@ -11,12 +11,13 @@ import 'package:fahhhh/core/theme_data/app_text_styles.dart';
 import 'package:fahhhh/features/department/widgets/attendance_chart.dart';
 import 'package:fahhhh/features/department/widgets/app_search_bar.dart';
 import 'package:fahhhh/features/department/widgets/sort_dropdown.dart';
+
 import '../../../core/widgets/app_back_header.dart';
 import '../../../core/widgets/app_screen_scaffold.dart';
+
 import 'package:fahhhh/features/department/widgets/student_list_tile.dart';
 
 //Models
-import 'package:fahhhh/features/department/models/department_student.dart';
 import 'package:fahhhh/features/department/models/department_subject.dart';
 
 //Providers
@@ -25,6 +26,7 @@ import 'package:fahhhh/features/department/providers/department_provider.dart';
 // Packages
 import 'dart:io';
 import 'dart:typed_data';
+
 import 'package:path_provider/path_provider.dart';
 import 'package:printing/printing.dart';
 
@@ -34,12 +36,14 @@ import 'package:printing/printing.dart';
 class SubjectDetailsScreen extends ConsumerStatefulWidget {
   final String subjectName;
   final String className;
+  final String? batchId;
   final String? subjectId;
 
   const SubjectDetailsScreen({
     super.key,
     required this.subjectName,
     required this.className,
+    this.batchId,
     this.subjectId,
   });
 
@@ -75,16 +79,18 @@ class _SubjectDetailsScreenState extends ConsumerState<SubjectDetailsScreen> {
     'December',
   ];
 
-  List<DepartmentStudent> get _students {
+  @override
+  Widget build(BuildContext context) {
     final studentsAsync = ref.watch(
       departmentStudentsProvider(widget.className),
     );
-    return studentsAsync.value ?? [];
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final rawStudents = _students;
+    final backHeader = AppBackHeader(
+      title: widget.subjectName,
+      subtitle: widget.className,
+      onBack: () => context.pop(),
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+    );
+    final rawStudents = studentsAsync.asData?.value ?? [];
     final query = _query.trim().toLowerCase();
     final students = rawStudents
         .where(
@@ -112,12 +118,7 @@ class _SubjectDetailsScreenState extends ConsumerState<SubjectDetailsScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const SizedBox(height: 8),
-              AppBackHeader(
-                title: widget.subjectName,
-                subtitle: widget.className,
-                onBack: () => context.pop(),
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-              ),
+              backHeader,
               const SizedBox(height: 10),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 29),
@@ -169,6 +170,33 @@ class _SubjectDetailsScreenState extends ConsumerState<SubjectDetailsScreen> {
                 ),
               ),
               const SizedBox(height: 6),
+              if (studentsAsync.isLoading)
+                const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (studentsAsync.hasError)
+                Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Center(
+                    child: Column(
+                      children: [
+                        const Text('Unable to load students.'),
+                        TextButton(
+                          onPressed: () => ref.invalidate(
+                            departmentStudentsProvider(widget.className),
+                          ),
+                          child: const Text('Retry'),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              else if (students.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(child: Text('No students found.')),
+                ),
               for (final student in students)
                 StudentListTile(
                   student: student,

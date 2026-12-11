@@ -26,14 +26,25 @@ import 'package:fahhhh/features/department/providers/department_provider.dart';
 
 // Packages
 import 'dart:io';
+
 import 'package:path_provider/path_provider.dart';
 import 'package:printing/printing.dart';
+
+final _reportRosterProvider =
+    FutureProvider.autoDispose.family<List<DepartmentStudent>, String>((
+      ref,
+      batchId,
+    ) {
+      return ref.watch(departmentRepositoryProvider).getBatchStudents(batchId);
+    });
 
 /// Attendance report: month selector, average-attendance chart, preview/download
 /// actions and a searchable roster where every student ends in a percentage
 /// badge. Pushed from the My Class "More" menu (hides bottom navigation).
 class GenerateReportScreen extends ConsumerStatefulWidget {
-  const GenerateReportScreen({super.key});
+  final String? classId;
+
+  const GenerateReportScreen({super.key, this.classId});
 
   @override
   ConsumerState<GenerateReportScreen> createState() =>
@@ -99,9 +110,79 @@ class _GenerateReportScreenState extends ConsumerState<GenerateReportScreen> {
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider).user;
-    final classId = user?.assignedClassId ?? user?.className ?? 'S2 BCA';
+    final classId =
+        [
+              widget.classId,
+              user?.assignedClassId,
+              user?.assignedClassName,
+              user?.className,
+            ]
+            .whereType<String>()
+            .map((id) => id.trim())
+            .firstWhere((id) => id.isNotEmpty, orElse: () => '');
 
-    final studentsAsync = ref.watch(departmentStudentsProvider(classId));
+    final backHeader = AppBackHeader(
+      title: 'Attendance Report',
+      subtitle: 'View Attendance Analysis',
+      onBack: () {
+        if (context.mounted) context.pop();
+      },
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+    );
+    if (classId.isEmpty) {
+      return Scaffold(
+        body: AppScreenScaffold(
+          child: Column(
+            children: [
+              const SizedBox(height: 8),
+              backHeader,
+              const Expanded(
+                child: Center(
+                  child: Text('Open a class to generate its report.'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    final studentsAsync = ref.watch(_reportRosterProvider(classId));
+    if (studentsAsync.isLoading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (studentsAsync.hasError) {
+      return Scaffold(
+        body: AppScreenScaffold(
+          child: Column(
+            children: [
+              const SizedBox(height: 8),
+              backHeader,
+              Expanded(
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Unable to load class roster: ${studentsAsync.error}',
+                          textAlign: TextAlign.center,
+                        ),
+                        TextButton(
+                          onPressed: () =>
+                              ref.invalidate(_reportRosterProvider(classId)),
+                          child: const Text('Retry'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     final List<_ReportEntry> students = studentsAsync.maybeWhen(
       data: (list) {
         return List.generate(list.length, (index) {
@@ -139,14 +220,7 @@ class _GenerateReportScreenState extends ConsumerState<GenerateReportScreen> {
         child: Column(
           children: [
             const SizedBox(height: 8),
-            AppBackHeader(
-              title: 'Attendance Report',
-              subtitle: 'View Attendance Analysis',
-              onBack: () {
-                if (context.mounted) context.pop();
-              },
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-            ),
+            backHeader,
             const SizedBox(height: 14),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 26),

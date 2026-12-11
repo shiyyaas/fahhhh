@@ -173,6 +173,32 @@ const mocks = {
         monthlyAggregatePipeline = pipeline;
         return [{ _id: ids.student, totalClasses: 3, presentClasses: 2, lateClasses: 1 }];
       }
+      if (pipeline[0].$match.student && pipeline[0].$match.student.$in) {
+        const targetIds = pipeline[0].$match.student.$in.map((id) => String(id));
+        return targetIds.map((sid) => {
+          const matching = attendanceRecords.filter((record) => String(record.student) === sid);
+          if (matching.length > 0) {
+            return {
+              _id: sid,
+              totalClasses: matching.length,
+              presentClasses: matching.filter((r) => r.status === "Present").length,
+              lateClasses: matching.filter((r) => r.status === "Late").length,
+              absentClasses: matching.filter((r) => r.status === "Absent").length
+            };
+          }
+          const configured = studentCountResults[sid] || {};
+          const presentClasses = configured.Present || 0;
+          const lateClasses = configured.Late || 0;
+          const absentClasses = configured.Absent || 0;
+          return {
+            _id: sid,
+            totalClasses: presentClasses + lateClasses + absentClasses,
+            presentClasses,
+            lateClasses,
+            absentClasses
+          };
+        });
+      }
       const studentId = pipeline[0].$match.student;
       const records = attendanceRecords.filter((record) => record.student === studentId);
       if (pipeline[1].$group._id === null) {

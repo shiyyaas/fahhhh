@@ -6,6 +6,7 @@ const Department = require("../models/Department");
 const Batch = require("../models/Batch");
 const Subject = require("../models/Subject");
 const Leave = require("../models/Leave");
+const Timetable = require("../models/Timetable");
 const { getDepartmentScope } = require("../utils/departmentScope");
 
 const respondForbidden = (res) =>
@@ -294,6 +295,93 @@ exports.requireOwnStudentBatchOrHod = (paramName) =>
             return res.status(500).json({
                 success: false,
                 message: "Unable to verify resource ownership",
+            });
+        }
+    };
+
+exports.requireBatchRosterScope = (paramName) =>
+    async (req, res, next) => {
+        if (!mongoose.Types.ObjectId.isValid(req.params[paramName])) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid batch ID",
+            });
+        }
+
+        if (req.user.role === "HOD") {
+            return exports.requireHodDepartmentResource(
+                Batch,
+                paramName,
+                "batch"
+            )(req, res, next);
+        }
+        if (req.user.role !== "TEACHER") return respondForbidden(res);
+
+        try {
+            const user = await User.findById(req.user.userId).select("email role");
+            if (!user || user.role !== "TEACHER") return respondForbidden(res);
+
+            const teacher = await Teacher.findOne({ email: user.email })
+                .select("_id departments");
+            if (!teacher) return respondForbidden(res);
+
+            const batch = await Batch.findById(req.params[paramName])
+                .select("_id department classTeacher");
+            if (!batch) {
+                return res.status(404).json({
+                    success: false,
+                    message: "Batch not found",
+                });
+            }
+
+            const department = await Department.findOne({
+                departmentName: batch.department,
+            }).select("_id");
+            const teacherBelongsToBatchDepartment = department &&
+                (teacher.departments || []).some(
+                    (id) => String(id) === String(department._id)
+                );
+            if (!teacherBelongsToBatchDepartment) return respondForbidden(res);
+
+            const isClassTeacher =
+                String(batch.classTeacher || "") === String(teacher._id);
+            if (!isClassTeacher) {
+                const timetableEntries = await Timetable.find({
+                    batch: batch._id,
+                    teacher: teacher._id,
+                    isActive: true,
+                }).select("subject");
+                const subjectIds = [
+                    ...new Set((timetableEntries || [])
+                        .map((entry) => {
+                            const subject = entry && entry.subject;
+                            return subject && subject._id
+                                ? subject._id
+                                : subject;
+                        })
+                        .filter((id) => mongoose.Types.ObjectId.isValid(id))
+                        .map((id) => String(id))),
+                ];
+                if (subjectIds.length === 0) return respondForbidden(res);
+
+                const assignedSubject = await Subject.findOne({
+                    _id: { $in: subjectIds },
+                    teachers: teacher._id,
+                    departments: department._id,
+                    isActive: true,
+                }).select("_id");
+                if (!assignedSubject) return respondForbidden(res);
+            }
+
+            req.batchRosterScope = {
+                batchId: String(batch._id),
+                department: batch.department,
+            };
+            return next();
+        } catch (error) {
+            return res.status(500).json({
+                success: false,
+                message: "Unable to verify batch roster access",
             });
         }
     };

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-//Design 
+//Design
 import 'package:fahhhh/core/theme_data/app_text_styles.dart';
 import 'package:fahhhh/core/widgets/app_screen_scaffold.dart';
 
@@ -102,9 +102,7 @@ class _MySubjectState extends ConsumerState<MySubject> {
               return MySubjectItem(
                 id: sub.id,
                 name: sub.name,
-                classes: sub.rollNumber.isNotEmpty
-                    ? 'S2 BCA (${sub.rollNumber})'
-                    : 'S2 BCA',
+                classes: 'Select a class',
                 attendancePercent: sub.attendancePercent > 0
                     ? sub.attendancePercent
                     : attendancePattern[index % attendancePattern.length],
@@ -186,30 +184,14 @@ class _MySubjectState extends ConsumerState<MySubject> {
                     );
                   }
                   // Teacher / Class Teacher flow
-                  final classList = item.classes.isEmpty
-                      ? <String>[]
-                      : item.classes
-                            .split(',')
-                            .map((c) => c.trim())
-                            .where((c) => c.isNotEmpty)
-                            .toList();
-                  final bool hasMultipleClasses = classList.length > 1;
-                  final String primaryClass = hasMultipleClasses
-                      ? ''
-                      : (classList.isNotEmpty ? classList.first : 'S2 BCA');
                   return MySubjectListTile(
                     item: item,
                     onTap: () {
                       if (!context.mounted) return;
-                      if (hasMultipleClasses) {
-                        context.push(
-                          '/subject-classes/${Uri.encodeComponent(item.name)}?id=${Uri.encodeComponent(item.id ?? "")}',
-                        );
-                      } else {
-                        context.push(
-                          '/subject-details/${Uri.encodeComponent(item.name)}/${Uri.encodeComponent(primaryClass)}?id=${Uri.encodeComponent(item.id ?? "")}',
-                        );
-                      }
+                      context.push(
+                        '/subject-classes/${Uri.encodeComponent(item.name)}'
+                        '?id=${Uri.encodeComponent(item.id ?? "")}',
+                      );
                     },
                   );
                 },

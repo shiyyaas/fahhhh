@@ -4,6 +4,8 @@ import '../../home/widgets/status_badge.dart';
 import '../models/timetable_slot.dart';
 import '../../../core/network/api_client.dart';
 import '../repositories/timetable_repository.dart';
+import '../../auth/providers/auth_provider.dart';
+import '../../auth/models/user_role.dart';
 
 part 'timetable_provider.g.dart';
 
@@ -108,6 +110,7 @@ class TimetableNotifier extends _$TimetableNotifier {
     ref.invalidate(allTimetableProvider);
     ref.invalidate(batchTimetableProvider);
     ref.invalidate(teacherTimetableProvider);
+    ref.invalidate(currentUserTimetableProvider);
   }
 }
 
@@ -133,3 +136,40 @@ final teacherTimetableProvider =
       final repository = ref.watch(timetableRepositoryProvider);
       return repository.getTeacherTimetable(teacherId);
     });
+
+final currentUserTimetableProvider = FutureProvider<List<TimetableSlot>>((
+  ref,
+) async {
+  final user = ref.watch(authProvider).user;
+  if (user == null) {
+    throw StateError('Sign in to load a timetable.');
+  }
+  if (user.isHOD) return ref.watch(allTimetableProvider.future);
+  if (user.role == UserRole.student) {
+    final batchId = user.batchId;
+    if (batchId == null || batchId.isEmpty) {
+      throw StateError('Your account is not linked to a batch.');
+    }
+    return ref.watch(batchTimetableProvider(batchId).future);
+  }
+
+  final teacherId = user.teacherId ?? user.profileId;
+  if (teacherId == null || teacherId.isEmpty) {
+    throw StateError('Your account is not linked to a teacher profile.');
+  }
+  return ref.watch(teacherTimetableProvider(teacherId).future);
+});
+
+// Home shows an HOD's own teaching schedule; timetable administration keeps
+// using the department-wide currentUserTimetableProvider.
+final homeTimetableProvider = FutureProvider<List<TimetableSlot>>((ref) async {
+  final user = ref.watch(authProvider).user;
+  if (user?.isHOD ?? false) {
+    final teacherId = user?.teacherId ?? user?.profileId;
+    if (teacherId == null || teacherId.isEmpty) {
+      throw StateError('Your account is not linked to a teacher profile.');
+    }
+    return ref.watch(teacherTimetableProvider(teacherId).future);
+  }
+  return ref.watch(currentUserTimetableProvider.future);
+});

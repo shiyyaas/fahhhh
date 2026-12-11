@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
@@ -24,10 +25,7 @@ final sharedPreferencesProvider = Provider<SharedPreferences>((ref) {
 // Code generated AuthRepository provider
 @riverpod
 AuthRepository authRepository(Ref ref) {
-  return NetworkAuthRepository(
-    apiClient: ref.watch(apiClientProvider),
-    prefs: ref.watch(sharedPreferencesProvider),
-  );
+  return NetworkAuthRepository(apiClient: ref.watch(apiClientProvider));
 }
 
 // Code generated AuthNotifier provider using Riverpod Generator annotations
@@ -37,7 +35,8 @@ class AuthNotifier extends _$AuthNotifier {
   AuthState build() {
     final prefs = ref.watch(sharedPreferencesProvider);
     final cachedUserJson = prefs.getString('cached_user_profile');
-    if (cachedUserJson != null) {
+    final sessionActive = prefs.getBool('auth_session_active') ?? false;
+    if (sessionActive && cachedUserJson != null) {
       try {
         final Map<String, dynamic> userMap = jsonDecode(cachedUserJson);
         final user = CurrentUser.fromJson(userMap);
@@ -67,54 +66,47 @@ class AuthNotifier extends _$AuthNotifier {
   }
 
   Future<void> logout() async {
-    final prefs = ref.read(sharedPreferencesProvider);
-    await prefs.remove('cached_user_profile');
-    await prefs.remove('auth_token');
+    final apiClient = ref.read(apiClientProvider);
+    state = const Unauthenticated();
+    await apiClient.clearSession();
+  }
+
+  void handleSessionExpired() {
     state = const Unauthenticated();
   }
 
   Future<void> updateProfile({
     required String name,
-    required String email,
+    required String? email,
     required String phone,
+    String? currentPassword,
   }) async {
     final currentState = state;
     if (currentState is Authenticated) {
+      final apiClient = ref.read(apiClientProvider);
+      // Omit an untouched email so a stale local profile cannot overwrite it.
+      final response = await apiClient.put<Map<String, dynamic>>(
+        '/auth/profile',
+        data: {
+          'name': name,
+          'phone': phone,
+          if (email != null) 'email': email,
+          if (email != null && currentPassword != null)
+            'currentPassword': currentPassword,
+        },
+      );
+      if (!identical(state, currentState)) return;
+      final savedProfile = response.data?['user'] as Map<String, dynamic>;
       final updatedUser = currentState.user.copyWith(
-        name: name,
-        email: email,
-        phone: phone,
+        name: savedProfile['name'] as String,
+        email: savedProfile['email'] as String,
+        phone: savedProfile['phone'] as String,
       );
-
-      // Cache user session in SharedPreferences
-      final prefs = ref.read(sharedPreferencesProvider);
-      await prefs.setString(
-        'cached_user_profile',
+      await apiClient.cacheProfileIfCurrent(
         jsonEncode(updatedUser.toJson()),
+        () => identical(state, currentState),
       );
-
-      // Optionally sync to backend if user id is available
-      final userId = updatedUser.effectiveProfileId;
-      if (userId != null && userId.isNotEmpty) {
-        try {
-          final apiClient = ref.read(apiClientProvider);
-          if (updatedUser.role.name == 'student') {
-            await apiClient.put(
-              ApiEndpoints.student(userId),
-              data: {'studentName': name, 'email': email, 'phoneNo': phone},
-            );
-          } else {
-            await apiClient.put(
-              ApiEndpoints.teacher(userId),
-              data: {'teacherName': name, 'email': email, 'phoneNo': phone},
-            );
-          }
-        } catch (_) {
-          // Graceful fallback if offline
-        }
-      }
-
-      state = Authenticated(updatedUser);
+      if (identical(state, currentState)) state = Authenticated(updatedUser);
     }
   }
 

@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
+import '../../auth/providers/auth_provider.dart';
+import '../../auth/models/user_role.dart';
 import '../models/department_class.dart';
 import '../models/department_teacher.dart';
 import '../models/department_student.dart';
@@ -31,7 +33,18 @@ final departmentStudentsProvider =
       batchId,
     ) async {
       final repo = ref.watch(departmentRepositoryProvider);
-      return repo.getStudents(batchId: batchId);
+      final user = ref.watch(authProvider).user;
+      if (user == null) {
+        throw StateError('Sign in to load student rosters.');
+      }
+      if (user.isHOD) return repo.getStudents(batchId: batchId);
+      if (user.role == UserRole.teacher) {
+        if (batchId == null || batchId.trim().isEmpty) {
+          throw StateError('A batch is required to load a teacher roster.');
+        }
+        return repo.getBatchStudents(batchId);
+      }
+      throw StateError('Student rosters are not available for this role.');
     });
 
 final departmentSubjectsProvider = FutureProvider<List<DepartmentSubject>>((
