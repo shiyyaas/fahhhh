@@ -23,6 +23,7 @@ import 'package:fahhhh/features/department/providers/department_provider.dart';
 
 //Widgets
 import 'package:fahhhh/features/department/widgets/subject_list_tile.dart';
+
 import '../../../core/widgets/app_back_header.dart';
 import '../../../core/widgets/app_screen_scaffold.dart';
 
@@ -70,6 +71,7 @@ class _DepartmentClassScreenState extends ConsumerState<DepartmentClassScreen> {
                   final route = HeaderMenuConfig.routeFor(
                     option,
                     pageType: HeaderPageType.myClass,
+                    classId: widget.classId,
                   );
                   if (route != null && context.mounted) {
                     context.push(route);

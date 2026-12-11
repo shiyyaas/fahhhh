@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:dio/dio.dart';
+
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../models/department_class.dart';
@@ -32,15 +33,12 @@ class DepartmentRepository {
   }
 
   Future<List<DepartmentTeacher>> getTeachers() async {
-    final response = await _apiClient.get(ApiEndpoints.teachers);
-    final data = response.data;
-    if (data is! Map || data['success'] != true) {
-      throw Exception(_responseMessage(data, 'Unable to load teachers'));
-    }
-    if (data['teachers'] is! List) {
-      throw const FormatException('Invalid teachers response');
-    }
-    return (data['teachers'] as List)
+    final teachers = await _apiClient.getAllPages(
+      ApiEndpoints.teachers,
+      listKey: 'teachers',
+      errorMessage: 'Unable to load teachers',
+    );
+    return teachers
         .map((item) => DepartmentTeacher.fromJson(item as Map<String, dynamic>))
         .toList();
   }

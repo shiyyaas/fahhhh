@@ -1,6 +1,5 @@
 import 'package:dio/dio.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../models/current_user.dart';
@@ -9,16 +8,9 @@ import 'auth_repository.dart';
 
 class NetworkAuthRepository implements AuthRepository {
   final ApiClient _apiClient;
-  final SharedPreferences _prefs;
-  final FlutterSecureStorage _secureStorage;
 
-  NetworkAuthRepository({
-    required ApiClient apiClient,
-    required SharedPreferences prefs,
-    FlutterSecureStorage? secureStorage,
-  }) : _apiClient = apiClient,
-       _prefs = prefs,
-       _secureStorage = secureStorage ?? const FlutterSecureStorage();
+  NetworkAuthRepository({required ApiClient apiClient})
+    : _apiClient = apiClient;
 
   @override
   Future<CurrentUser> login(String email, String password) async {
@@ -45,17 +37,7 @@ class NetworkAuthRepository implements AuthRepository {
 
       final token = data['token'] as String?;
       if (token != null) {
-        var storedSecurely = false;
-        try {
-          await _secureStorage.write(key: 'auth_token', value: token);
-          storedSecurely = true;
-        } catch (_) {
-          await _prefs.setString('auth_token', token);
-        }
-        await _prefs.setBool('auth_session_active', true);
-        if (storedSecurely) {
-          await _prefs.remove('auth_token');
-        }
+        await _apiClient.saveSessionToken(token);
       }
 
       final userMap = data['user'] as Map<String, dynamic>;

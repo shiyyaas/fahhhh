@@ -26,14 +26,25 @@ import 'package:fahhhh/features/department/providers/department_provider.dart';
 
 // Packages
 import 'dart:io';
+
 import 'package:path_provider/path_provider.dart';
 import 'package:printing/printing.dart';
+
+final _reportRosterProvider =
+    FutureProvider.autoDispose.family<List<DepartmentStudent>, String>((
+      ref,
+      batchId,
+    ) {
+      return ref.watch(departmentRepositoryProvider).getBatchStudents(batchId);
+    });
 
 /// Attendance report: month selector, average-attendance chart, preview/download
 /// actions and a searchable roster where every student ends in a percentage
 /// badge. Pushed from the My Class "More" menu (hides bottom navigation).
 class GenerateReportScreen extends ConsumerStatefulWidget {
-  const GenerateReportScreen({super.key});
+  final String? classId;
+
+  const GenerateReportScreen({super.key, this.classId});
 
   @override
   ConsumerState<GenerateReportScreen> createState() =>
@@ -100,12 +111,16 @@ class _GenerateReportScreenState extends ConsumerState<GenerateReportScreen> {
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider).user;
     final classId =
-        user?.assignedClassId ??
-        user?.assignedClassName ??
-        user?.className ??
-        '';
+        [
+              widget.classId,
+              user?.assignedClassId,
+              user?.assignedClassName,
+              user?.className,
+            ]
+            .whereType<String>()
+            .map((id) => id.trim())
+            .firstWhere((id) => id.isNotEmpty, orElse: () => '');
 
-    final studentsAsync = ref.watch(departmentStudentsProvider(classId));
     final backHeader = AppBackHeader(
       title: 'Attendance Report',
       subtitle: 'View Attendance Analysis',
@@ -114,6 +129,24 @@ class _GenerateReportScreenState extends ConsumerState<GenerateReportScreen> {
       },
       padding: const EdgeInsets.symmetric(horizontal: 20),
     );
+    if (classId.isEmpty) {
+      return Scaffold(
+        body: AppScreenScaffold(
+          child: Column(
+            children: [
+              const SizedBox(height: 8),
+              backHeader,
+              const Expanded(
+                child: Center(
+                  child: Text('Open a class to generate its report.'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    final studentsAsync = ref.watch(_reportRosterProvider(classId));
     if (studentsAsync.isLoading) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
@@ -136,9 +169,8 @@ class _GenerateReportScreenState extends ConsumerState<GenerateReportScreen> {
                           textAlign: TextAlign.center,
                         ),
                         TextButton(
-                          onPressed: () => ref.invalidate(
-                            departmentStudentsProvider(classId),
-                          ),
+                          onPressed: () =>
+                              ref.invalidate(_reportRosterProvider(classId)),
                           child: const Text('Retry'),
                         ),
                       ],

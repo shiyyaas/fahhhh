@@ -391,22 +391,48 @@ exports.updateTeacher = async (req, res) => {
                 ? { new: true, runValidators: true, session }
                 : { new: true, runValidators: true };
 
-            const updatedTeacher = await Teacher.findByIdAndUpdate(
-                req.params.id,
+            const filter = { _id: currentTeacher._id };
+            if (!session && currentTeacher.updatedAt) filter.updatedAt = currentTeacher.updatedAt;
+            const updatedTeacher = await Teacher.findOneAndUpdate(
+                filter,
                 { $set: updates },
                 opts
             )
                 .populate("departments")
                 .select("-password");
 
+            if (!session && !updatedTeacher && await Teacher.exists({ _id: currentTeacher._id })) {
+                throw Object.assign(
+                    new Error("Teacher was updated by another request"),
+                    { code: "TEACHER_UPDATE_CONFLICT" }
+                );
+            }
             if (!updatedTeacher) return null;
 
             if (Object.keys(userUpdate).length > 0 && previousEmail) {
-                await User.findOneAndUpdate(
-                    { email: buildEmailRegex(previousEmail) },
-                    { $set: userUpdate },
-                    session ? { session } : {}
-                );
+                try {
+                    await User.findOneAndUpdate(
+                        { email: buildEmailRegex(previousEmail) },
+                        { $set: userUpdate },
+                        session ? { session } : {}
+                    );
+                } catch (error) {
+                    if (!session) {
+                        const restore = { $set: {}, $unset: {} };
+                        for (const key of Object.keys(updates)) {
+                            const value = currentTeacher[key];
+                            if (value === undefined) restore.$unset[key] = 1;
+                            else restore.$set[key] = value;
+                        }
+                        const filter = { _id: currentTeacher._id, ...updates };
+                        if (updatedTeacher.updatedAt) filter.updatedAt = updatedTeacher.updatedAt;
+                        const restored = await Teacher.findOneAndUpdate(filter, restore);
+                        if (!restored) {
+                            throw new Error("Teacher update could not be rolled back", { cause: error });
+                        }
+                    }
+                    throw error;
+                }
             }
 
             return updatedTeacher;
@@ -425,6 +451,9 @@ exports.updateTeacher = async (req, res) => {
             teacher
         });
     } catch (error) {
+        if (error?.code === "TEACHER_UPDATE_CONFLICT") {
+            return res.status(409).json({ success: false, message: error.message });
+        }
         if (error && error.code === 11000) {
             const duplicateField = error.keyPattern && error.keyPattern.employeeId
                 ? "Employee ID already exists"

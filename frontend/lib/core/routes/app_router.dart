@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../features/auth/providers/auth_provider.dart';
 import '../../features/auth/models/auth_state.dart';
 
@@ -51,9 +52,24 @@ final routerProvider = Provider<GoRouter>((ref) {
       final unauthenticated = ref.read(authNotifierProvider) is! Authenticated;
       final location = state.uri.path;
       if (unauthenticated && location != '/login' && location != '/') {
-        return '/login';
+        return Uri(
+          path: '/login',
+          queryParameters: {'from': state.uri.toString()},
+        ).toString();
       }
       if (!unauthenticated && location == '/login') {
+        final from = state.uri.queryParameters['from'];
+        final target = from == null ? null : Uri.tryParse(from);
+        if (target != null &&
+            !target.hasScheme &&
+            !target.hasAuthority &&
+            target.path.startsWith('/') &&
+            !target.path.startsWith('//') &&
+            !target.path.contains(r'\') &&
+            target.path != '/' &&
+            target.path != '/login') {
+          return target.toString();
+        }
         return '/home';
       }
       return null;
@@ -196,7 +212,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       // Generate Report Route - class attendance report with per-student %
       GoRoute(
         path: '/generate-report',
-        builder: (context, state) => const GenerateReportScreen(),
+        builder: (context, state) =>
+            GenerateReportScreen(classId: state.uri.queryParameters['classId']),
       ),
       // Teacher Profile Route - Figma node 1651:11914, hides bottom nav
       GoRoute(

@@ -12,7 +12,12 @@ class HeaderMenuConfig {
   }) {
     switch (option) {
       case 'Generate Report':
-        return '/generate-report';
+        return classId == null || classId.trim().isEmpty
+            ? '/generate-report'
+            : Uri(
+                path: '/generate-report',
+                queryParameters: {'classId': classId},
+              ).toString();
       case 'Timetable':
         // Department (admin/HOD) → full admin timetable with edit capability.
         // My Class → class timetable view with no dropdown.

@@ -11,8 +11,10 @@ import 'package:fahhhh/core/theme_data/app_text_styles.dart';
 import 'package:fahhhh/features/department/widgets/attendance_chart.dart';
 import 'package:fahhhh/features/department/widgets/app_search_bar.dart';
 import 'package:fahhhh/features/department/widgets/sort_dropdown.dart';
+
 import '../../../core/widgets/app_back_header.dart';
 import '../../../core/widgets/app_screen_scaffold.dart';
+
 import 'package:fahhhh/features/department/widgets/student_list_tile.dart';
 
 //Models
@@ -24,6 +26,7 @@ import 'package:fahhhh/features/department/providers/department_provider.dart';
 // Packages
 import 'dart:io';
 import 'dart:typed_data';
+
 import 'package:path_provider/path_provider.dart';
 import 'package:printing/printing.dart';
 
@@ -87,45 +90,7 @@ class _SubjectDetailsScreenState extends ConsumerState<SubjectDetailsScreen> {
       onBack: () => context.pop(),
       padding: const EdgeInsets.symmetric(horizontal: 20),
     );
-    if (studentsAsync.isLoading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    }
-    if (studentsAsync.hasError) {
-      return Scaffold(
-        body: AppScreenScaffold(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(height: 8),
-              backHeader,
-              Expanded(
-                child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          'Unable to load students: ${studentsAsync.error}',
-                          textAlign: TextAlign.center,
-                        ),
-                        TextButton(
-                          onPressed: () => ref.invalidate(
-                            departmentStudentsProvider(widget.className),
-                          ),
-                          child: const Text('Retry'),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-    final rawStudents = studentsAsync.value ?? [];
+    final rawStudents = studentsAsync.asData?.value ?? [];
     final query = _query.trim().toLowerCase();
     final students = rawStudents
         .where(
@@ -205,7 +170,29 @@ class _SubjectDetailsScreenState extends ConsumerState<SubjectDetailsScreen> {
                 ),
               ),
               const SizedBox(height: 6),
-              if (students.isEmpty)
+              if (studentsAsync.isLoading)
+                const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (studentsAsync.hasError)
+                Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Center(
+                    child: Column(
+                      children: [
+                        const Text('Unable to load students.'),
+                        TextButton(
+                          onPressed: () => ref.invalidate(
+                            departmentStudentsProvider(widget.className),
+                          ),
+                          child: const Text('Retry'),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              else if (students.isEmpty)
                 const Padding(
                   padding: EdgeInsets.all(24),
                   child: Center(child: Text('No students found.')),

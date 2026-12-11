@@ -1,10 +1,10 @@
 import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../models/auth_state.dart';
 import '../models/current_user.dart';
@@ -25,10 +25,7 @@ final sharedPreferencesProvider = Provider<SharedPreferences>((ref) {
 // Code generated AuthRepository provider
 @riverpod
 AuthRepository authRepository(Ref ref) {
-  return NetworkAuthRepository(
-    apiClient: ref.watch(apiClientProvider),
-    prefs: ref.watch(sharedPreferencesProvider),
-  );
+  return NetworkAuthRepository(apiClient: ref.watch(apiClientProvider));
 }
 
 // Code generated AuthNotifier provider using Riverpod Generator annotations
@@ -69,14 +66,7 @@ class AuthNotifier extends _$AuthNotifier {
   }
 
   Future<void> logout() async {
-    final prefs = ref.read(sharedPreferencesProvider);
-    const secureStorage = FlutterSecureStorage();
-    try {
-      await secureStorage.delete(key: 'auth_token');
-    } catch (_) {}
-    await prefs.remove('cached_user_profile');
-    await prefs.remove('auth_token');
-    await prefs.remove('auth_session_active');
+    await ref.read(apiClientProvider).clearSession();
     state = const Unauthenticated();
   }
 

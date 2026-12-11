@@ -72,6 +72,15 @@ app.use('/uploads', express.static(path.join(__dirname, 'uploads'), {
   redirect: false,
 }));
 
+const resetPagePath = path.join(__dirname, 'public', 'reset-password');
+app.get('/reset-password', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.sendFile('index.html', { root: resetPagePath });
+});
+app.get('/reset-password/reset.js', (req, res) => {
+  res.sendFile('reset.js', { root: resetPagePath });
+});
+
 // API routes
 app.use('/api/auth', authRoutes);
 app.use('/api/students', studentRoutes);

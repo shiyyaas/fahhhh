@@ -39,6 +39,7 @@ let notifications = [];
 let attendanceRows = [];
 let timetableRows = [];
 let failNextUserCreate = false;
+let failNextUserUpdate = false;
 let subjectFindCalls = 0;
 
 const clone = (v) => (v == null ? v : structuredClone(v));
@@ -189,6 +190,10 @@ const mocks = {
       return withSave(users, users[idx]);
     },
     async findOneAndUpdate(filter, update) {
+      if (failNextUserUpdate) {
+        failNextUserUpdate = false;
+        throw Object.assign(new Error("Simulated duplicate email"), { code: 11000 });
+      }
       const idx = users.findIndex((u) => matches(u, filter));
       if (idx < 0) return null;
       users[idx] = { ...users[idx], ...(update.$set || update) };
@@ -229,11 +234,12 @@ const mocks = {
       teachers[idx] = { ...teachers[idx], ...(update.$set || update) };
       return makeChain(teachers[idx]);
     },
-    async findOneAndUpdate(filter, update) {
+    findOneAndUpdate(filter, update) {
       const idx = teachers.findIndex((t) => matches(t, filter));
-      if (idx < 0) return null;
+      if (idx < 0) return makeChain(null);
       teachers[idx] = { ...teachers[idx], ...(update.$set || update) };
-      return clone(teachers[idx]);
+      for (const key of Object.keys(update.$unset || {})) delete teachers[idx][key];
+      return makeChain(teachers[idx]);
     },
     async findByIdAndDelete(id) {
       const idx = teachers.findIndex((t) => String(t._id) === String(id));
@@ -537,6 +543,7 @@ const makeRes = () => {
 beforeEach(() => {
   resetRateLimits();
   failNextUserCreate = false;
+  failNextUserUpdate = false;
   subjectFindCalls = 0;
 
   users = [
@@ -603,6 +610,25 @@ test("C2: updateTeacher syncs User email/name/phone, normalizes email, and rejec
   assert.equal(newLogin.statusCode, 200);
   assert.equal(newLogin.body.user.teacherId, ids.teacher);
   assert.equal(newLogin.body.user.name, "Prof. Ada");
+  assert.equal(newLogin.body.user.phone, "9999999999");
+  assert.equal(teachers[0].phoneNo, "9999999999");
+});
+
+test("standalone teacher update rolls back when user sync hits a duplicate email", async () => {
+  const response = makeRes();
+  delete teachers[0].phoneNo;
+  failNextUserUpdate = true;
+  await teacherController.updateTeacher({
+    params: { id: ids.teacher },
+    user: { userId: ids.hodUser, role: "HOD" },
+    body: { email: "ada.new@mescas.org", teacherName: "Prof. Ada", phoneNo: "9999999999" },
+  }, response);
+
+  assert.equal(response.statusCode, 409);
+  assert.equal(teachers[0].email, "ada@mescas.org");
+  assert.equal(teachers[0].teacherName, "Dr. Ada");
+  assert.equal(Object.hasOwn(teachers[0], "phoneNo"), false);
+  assert.equal(users.find((user) => user._id === ids.teacherUser).email, "ada@mescas.org");
 });
 
 test("H1: self-service PUT /api/auth/profile updates own profile and syncs Student/Teacher", async () => {
@@ -849,6 +875,20 @@ test("M2 & M3: leave state machine prevents skipping recommendation, double appr
   }, teacherApply);
   assert.equal(teacherApply.statusCode, 201);
   assert.equal(teacherApply.body.leave.status, "PENDING_HOD");
+});
+
+test("the sample reset URL serves the password reset form and script", async () => {
+  const response = await fetch(`${baseUrl}/reset-password?token=${"a".repeat(64)}`);
+  assert.equal(response.status, 200);
+  assert.equal(response.redirected, false);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  const html = await response.text();
+  assert.match(html, /id="new-password"/);
+  assert.match(html, /src="\/reset-password\/reset\.js"/);
+
+  const script = await fetch(`${baseUrl}/reset-password/reset.js`);
+  assert.equal(script.status, 200);
+  assert.match(await script.text(), /\/api\/auth\/reset-password/);
 });
 
 test("M4, M8, M11, L1, L2, L9: server middleware handles request errors and public avatar URLs", async () => {
