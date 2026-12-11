@@ -45,6 +45,24 @@ void main() {
     },
   );
 
+  test('getTeachers returns the teachers from every page', () async {
+    final adapter = FakeDioAdapter((request) {
+      final page = request.queryParameters['page'] as int;
+      return {
+        'success': true,
+        'totalPages': 2,
+        'teachers': [
+          {'_id': 'teacher-$page', 'teacherName': 'Teacher $page'},
+        ],
+      };
+    });
+    final repository = DepartmentRepository(apiClient: apiClientWith(adapter));
+
+    final teachers = await repository.getTeachers();
+
+    expect(teachers.map((teacher) => teacher.id), ['teacher-1', 'teacher-2']);
+  });
+
   test('getDefaulters returns the defaulters from every page', () async {
     final adapter = FakeDioAdapter((request) {
       final page = request.queryParameters['page'] as int;

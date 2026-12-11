@@ -392,7 +392,7 @@ exports.updateTeacher = async (req, res) => {
                 : { new: true, runValidators: true };
 
             const filter = { _id: currentTeacher._id };
-            if (!session && currentTeacher.updatedAt) filter.updatedAt = currentTeacher.updatedAt;
+            if (currentTeacher.updatedAt) filter.updatedAt = currentTeacher.updatedAt;
             const updatedTeacher = await Teacher.findOneAndUpdate(
                 filter,
                 { $set: updates },
@@ -401,7 +401,7 @@ exports.updateTeacher = async (req, res) => {
                 .populate("departments")
                 .select("-password");
 
-            if (!session && !updatedTeacher && await Teacher.exists({ _id: currentTeacher._id })) {
+            if (!updatedTeacher && await Teacher.exists({ _id: currentTeacher._id }).session(session)) {
                 throw Object.assign(
                     new Error("Teacher was updated by another request"),
                     { code: "TEACHER_UPDATE_CONFLICT" }
@@ -426,9 +426,17 @@ exports.updateTeacher = async (req, res) => {
                         }
                         const filter = { _id: currentTeacher._id, ...updates };
                         if (updatedTeacher.updatedAt) filter.updatedAt = updatedTeacher.updatedAt;
-                        const restored = await Teacher.findOneAndUpdate(filter, restore);
-                        if (!restored) {
-                            throw new Error("Teacher update could not be rolled back", { cause: error });
+                        try {
+                            const restored = await Teacher.findOneAndUpdate(filter, restore);
+                            if (!restored) throw new Error("Teacher rollback matched no document");
+                        } catch (rollbackError) {
+                            console.error("Teacher update rollback failed", {
+                                teacherId: String(currentTeacher._id),
+                                userUpdateError: error.code ?? error.name,
+                                rollbackError: rollbackError.code ?? rollbackError.name,
+                                matchedNoTeacher: rollbackError.message === "Teacher rollback matched no document"
+                            });
+                            throw new Error("Teacher update could not be rolled back", { cause: rollbackError });
                         }
                     }
                     throw error;

@@ -83,6 +83,7 @@ const makeChain = (arrOrItem, isArray = false) => {
   const chain = {
     _data: clone(arrOrItem),
     select() { return chain; },
+    session() { return chain; },
     populate() {
       if (!isArray && chain._data && chain._data.batch && chain._data.subject && chain._data.teacher) {
         chain._data = {
@@ -220,8 +221,8 @@ const mocks = {
     async countDocuments(filter = {}) {
       return teachers.filter((t) => matches(t, filter)).length;
     },
-    async exists(filter = {}) {
-      return teachers.some((t) => matches(t, filter));
+    exists(filter = {}) {
+      return makeChain(teachers.some((t) => matches(t, filter)));
     },
     async create(data) {
       const doc = { _id: `6600000000000000000008${teachers.length + 1}`, ...data };
@@ -646,6 +647,7 @@ test("H1: self-service PUT /api/auth/profile updates own profile and syncs Stude
       name: "Updated Student",
       phone: "8888888888",
       email: "student1.new@mescas.org",
+      currentPassword: "Password@123",
     }),
   });
   assert.equal(res.status, 200);
@@ -656,6 +658,58 @@ test("H1: self-service PUT /api/auth/profile updates own profile and syncs Stude
   assert.equal(students[0].studentName, "Updated Student");
   assert.equal(students[0].email, "student1.new@mescas.org");
   assert.equal(students[0].phoneNo, "8888888888");
+});
+
+test("profile email changes require the current password and clear old reset links", async () => {
+  const user = users.find((entry) => entry._id === ids.studentUser);
+  user.resetPasswordToken = "old-reset-token";
+  user.resetPasswordExpires = new Date(Date.now() + 60_000);
+
+  for (const currentPassword of [undefined, "incorrect", "Password@123"]) {
+    const response = makeRes();
+    await authController.updateProfile({
+      user: { userId: user._id },
+      body: { email: "updated@mescas.org", currentPassword },
+    }, response);
+    const correct = currentPassword === "Password@123";
+    assert.equal(response.statusCode, correct ? 200 : 403);
+    const saved = users.find((entry) => entry._id === user._id);
+    assert.equal(saved.email, correct ? "updated@mescas.org" : user.email);
+    assert.equal(saved.resetPasswordToken, correct ? null : "old-reset-token");
+  }
+
+  const response = makeRes();
+  await authController.updateProfile({
+    user: { userId: user._id },
+    body: { email: "updated@mescas.org", phone: "8888888888" },
+  }, response);
+  assert.equal(response.statusCode, 200);
+});
+
+test("teacher update rejects an obsolete snapshot on transaction retry", async (t) => {
+  const before = new Date("2026-12-01T00:00:00Z");
+  const after = new Date("2026-12-01T00:00:01Z");
+  teachers[0].updatedAt = before;
+  transactionConnection.readyState = 1;
+  t.after(() => { transactionConnection.readyState = 0; });
+  t.mock.method(transactionMongoose, "startSession", async () => ({
+    async withTransaction(operation) {
+      // A concurrent update commits before the transaction callback is retried.
+      teachers[0].teacherName = "Concurrent update";
+      teachers[0].updatedAt = after;
+      await operation();
+    },
+    async endSession() {},
+  }));
+
+  const response = makeRes();
+  await teacherController.updateTeacher({
+    params: { id: ids.teacher },
+    user: { userId: ids.hodUser, role: "HOD" },
+    body: { teacherName: "Outdated update" },
+  }, response);
+  assert.equal(response.statusCode, 409);
+  assert.equal(teachers[0].teacherName, "Concurrent update");
 });
 
 test("H3: resetPassword increments tokenVersion and invalidates previously issued JWTs", async () => {
@@ -884,11 +938,60 @@ test("the sample reset URL serves the password reset form and script", async () 
   assert.equal(response.headers.get("cache-control"), "no-store");
   const html = await response.text();
   assert.match(html, /id="new-password"/);
+  assert.match(html, /id="confirm-password"/);
   assert.match(html, /src="\/reset-password\/reset\.js"/);
 
   const script = await fetch(`${baseUrl}/reset-password/reset.js`);
   assert.equal(script.status, 200);
   assert.match(await script.text(), /\/api\/auth\/reset-password/);
+});
+
+test("reset form checks confirmation and handles only invalid links as terminal", async () => {
+  const { runInNewContext } = require("node:vm");
+  const form = {
+    hidden: true,
+    querySelector: () => ({}),
+    addEventListener(event, listener) { this.submit = listener; },
+    reset() {},
+  };
+  const password = { value: "Password@123" };
+  const confirmation = { value: "different", focus() {} };
+  const status = {};
+  const elements = {
+    "reset-form": form,
+    "new-password": password,
+    "confirm-password": confirmation,
+    "reset-status": status,
+  };
+  let requests = 0;
+  let result = { message: "Password must be at least 8 characters long." };
+  runInNewContext(fs.readFileSync(path.join(__dirname, "../public/reset-password/reset.js"), "utf8"), {
+    document: { getElementById: (id) => elements[id] },
+    window: {
+      location: { search: `?token=${"a".repeat(64)}` },
+      history: { replaceState() {} },
+    },
+    URLSearchParams,
+    fetch: async () => {
+      requests++;
+      return { ok: false, json: async () => result };
+    },
+  });
+  const event = { preventDefault() {} };
+  await form.submit(event);
+  assert.equal(requests, 0);
+  assert.equal(status.textContent, "Passwords do not match.");
+
+  confirmation.value = password.value;
+  await form.submit(event);
+  assert.equal(requests, 1);
+  assert.equal(form.hidden, false);
+
+  result = { code: "INVALID_RESET_TOKEN" };
+  await form.submit(event);
+  assert.equal(requests, 2);
+  assert.equal(form.hidden, true);
+  assert.match(status.textContent, /Request a new link/);
 });
 
 test("M4, M8, M11, L1, L2, L9: server middleware handles request errors and public avatar URLs", async () => {

@@ -74,6 +74,20 @@ class ApiClient {
   }
 
   Future<String?> _readSessionToken({bool migrate = true}) async {
+    final fallbackToken = _prefs?.getString('auth_token_fallback');
+    if (fallbackToken != null && fallbackToken.isNotEmpty) {
+      if (migrate) {
+        try {
+          await _secureStorage.write(key: 'auth_token', value: fallbackToken);
+          await _prefs?.remove('auth_token');
+          await _prefs?.remove('auth_token_fallback');
+        } catch (_) {
+          // Keep the latest token available until secure storage works again.
+        }
+      }
+      return fallbackToken;
+    }
+
     final legacyToken = _prefs?.getString('auth_token');
     String? secureToken;
     try {
@@ -100,10 +114,18 @@ class ApiClient {
       await _secureStorage.write(key: 'auth_token', value: token);
       storedSecurely = true;
     } catch (_) {
-      await _prefs?.setString('auth_token', token);
+      if (await _prefs?.setString('auth_token_fallback', token) != true) {
+        rethrow;
+      }
+      try {
+        await _secureStorage.delete(key: 'auth_token');
+      } catch (_) {
+        // The fallback token takes precedence even if the old entry remains.
+      }
     }
     await _prefs?.setBool('auth_session_active', true);
     if (storedSecurely) {
+      await _prefs?.remove('auth_token_fallback');
       await _prefs?.remove('auth_token');
     }
   });
@@ -115,6 +137,7 @@ class ApiClient {
       await _secureStorage.delete(key: 'auth_token');
     } catch (_) {}
     await _prefs?.remove('auth_token');
+    await _prefs?.remove('auth_token_fallback');
     await _prefs?.remove('auth_session_active');
     await _prefs?.remove('cached_user_profile');
   }

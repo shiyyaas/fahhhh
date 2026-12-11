@@ -249,6 +249,17 @@ exports.updateProfile = async (req, res) => {
     const previousEmailRegex = buildEmailRegex(previousEmail);
 
     if (userUpdates.email && userUpdates.email !== previousEmail.toLowerCase().trim()) {
+      const { currentPassword } = body;
+      if (typeof currentPassword !== "string" || !currentPassword || currentPassword.length > 128 ||
+          !await bcrypt.compare(currentPassword, user.password)) {
+        return res.status(403).json({
+          success: false,
+          message: "Enter your current password to change your email",
+        });
+      }
+      userUpdates.resetPasswordToken = null;
+      userUpdates.resetPasswordExpires = null;
+
       const existingUser = await User.findOne({
         email: userUpdates.email,
         _id: { $ne: user._id },

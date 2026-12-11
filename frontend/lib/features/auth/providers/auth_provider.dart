@@ -78,6 +78,7 @@ class AuthNotifier extends _$AuthNotifier {
     required String name,
     required String email,
     required String phone,
+    String? currentPassword,
   }) async {
     final currentState = state;
     if (currentState is Authenticated) {
@@ -93,7 +94,12 @@ class AuthNotifier extends _$AuthNotifier {
         final apiClient = ref.read(apiClientProvider);
         await apiClient.put(
           '/auth/profile',
-          data: {'name': name, 'email': email, 'phone': phone},
+          data: {
+            'name': name,
+            'email': email,
+            'phone': phone,
+            if (currentPassword != null) 'currentPassword': currentPassword,
+          },
         );
         await prefs.setString(
           'cached_user_profile',

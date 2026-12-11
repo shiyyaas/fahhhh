@@ -127,6 +127,7 @@ exports.resetPassword = async (req, res) => {
     if (!user) {
       return res.status(400).json({
         success: false,
+        code: "INVALID_RESET_TOKEN",
         message: "Reset link is invalid or expired.",
       });
     }

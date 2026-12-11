@@ -28,6 +28,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   late final TextEditingController _nameController;
   late final TextEditingController _phoneController;
   late final TextEditingController _emailController;
+  final _passwordController = TextEditingController();
   XFile? _pickedImage;
   Uint8List? _pickedImageBytes;
   bool _isUploading = false;
@@ -46,6 +47,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     _nameController.dispose();
     _phoneController.dispose();
     _emailController.dispose();
+    _passwordController.dispose();
     super.dispose();
   }
 
@@ -125,6 +127,10 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       );
     }
 
+    final changesEmail =
+        _emailController.text.trim().toLowerCase() !=
+        user.email.trim().toLowerCase();
+
     return Scaffold(
       body: SafeArea(
         child: Column(
@@ -194,6 +200,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                         controller: _emailController,
                         hintText: 'Enter your email address',
                         keyboardType: TextInputType.emailAddress,
+                        onChanged: (_) => setState(() {}),
                         validator: (value) {
                           if (value == null || value.trim().isEmpty) {
                             return 'Email address cannot be empty';
@@ -207,6 +214,21 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                         },
                       ),
                       const SizedBox(height: 20),
+
+                      if (changesEmail) ...[
+                        _buildLabel('Current Password'),
+                        const SizedBox(height: 8),
+                        _buildTextFormField(
+                          controller: _passwordController,
+                          hintText:
+                              'Enter your current password to change your email',
+                          obscureText: true,
+                          validator: (value) => value == null || value.isEmpty
+                              ? 'Current password is required'
+                              : null,
+                        ),
+                        const SizedBox(height: 20),
+                      ],
 
                       // PHONE FIELD
                       _buildLabel('Phone Number'),
@@ -251,6 +273,9 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                                       name: _nameController.text.trim(),
                                       email: _emailController.text.trim(),
                                       phone: _phoneController.text.trim(),
+                                      currentPassword: changesEmail
+                                          ? _passwordController.text
+                                          : null,
                                     );
                               } catch (e) {
                                 if (!context.mounted) return;
@@ -304,11 +329,15 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     required String hintText,
     required String? Function(String?) validator,
     TextInputType keyboardType = TextInputType.text,
+    bool obscureText = false,
+    ValueChanged<String>? onChanged,
   }) {
     return TextFormField(
       cursorColor: AppColors.primary,
       controller: controller,
       keyboardType: keyboardType,
+      obscureText: obscureText,
+      onChanged: onChanged,
       validator: validator,
       decoration: InputDecoration(
         hintText: hintText,
