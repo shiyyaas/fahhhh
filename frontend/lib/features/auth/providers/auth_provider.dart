@@ -66,8 +66,9 @@ class AuthNotifier extends _$AuthNotifier {
   }
 
   Future<void> logout() async {
-    await ref.read(apiClientProvider).clearSession();
+    final apiClient = ref.read(apiClientProvider);
     state = const Unauthenticated();
+    await apiClient.clearSession();
   }
 
   void handleSessionExpired() {
@@ -82,31 +83,30 @@ class AuthNotifier extends _$AuthNotifier {
   }) async {
     final currentState = state;
     if (currentState is Authenticated) {
+      final apiClient = ref.read(apiClientProvider);
       // Omit an untouched email so a stale local profile cannot overwrite it.
-      final response = await ref
-          .read(apiClientProvider)
-          .put<Map<String, dynamic>>(
-            '/auth/profile',
-            data: {
-              'name': name,
-              'phone': phone,
-              if (email != null) 'email': email,
-              if (email != null && currentPassword != null)
-                'currentPassword': currentPassword,
-            },
-          );
+      final response = await apiClient.put<Map<String, dynamic>>(
+        '/auth/profile',
+        data: {
+          'name': name,
+          'phone': phone,
+          if (email != null) 'email': email,
+          if (email != null && currentPassword != null)
+            'currentPassword': currentPassword,
+        },
+      );
+      if (!identical(state, currentState)) return;
       final savedProfile = response.data?['user'] as Map<String, dynamic>;
       final updatedUser = currentState.user.copyWith(
         name: savedProfile['name'] as String,
         email: savedProfile['email'] as String,
         phone: savedProfile['phone'] as String,
       );
-      final prefs = ref.read(sharedPreferencesProvider);
-      await prefs.setString(
-        'cached_user_profile',
+      await apiClient.cacheProfileIfCurrent(
         jsonEncode(updatedUser.toJson()),
+        () => identical(state, currentState),
       );
-      state = Authenticated(updatedUser);
+      if (identical(state, currentState)) state = Authenticated(updatedUser);
     }
   }
 

@@ -9,41 +9,51 @@ import 'support/fake_dio_adapter.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('the latest login survives failed secure writes and deletes', () async {
-    const channel = MethodChannel(
-      'plugins.it_nomads.com/flutter_secure_storage',
-    );
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    var secureToken = 'old-token';
-    var failWrites = true;
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      if (call.method == 'read') return secureToken;
-      if (failWrites) throw PlatformException(code: 'storage-unavailable');
-      if (call.method == 'write') {
-        secureToken = call.arguments['value'] as String;
-      }
-      return null;
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    SharedPreferences.setMockInitialValues({});
-    final prefs = await SharedPreferences.getInstance();
-    final adapter = FakeDioAdapter((_) => {'success': true});
-    final dio = Dio(BaseOptions(baseUrl: 'http://localhost'));
-    dio.httpClientAdapter = adapter;
-    final client = ApiClient(prefs: prefs, customDio: dio);
+  test(
+    'a failed secure write never stores or sends a plaintext login token',
+    () async {
+      const channel = MethodChannel(
+        'plugins.it_nomads.com/flutter_secure_storage',
+      );
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      var secureToken = 'old-token';
+      var failWrites = true;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'read') return secureToken;
+        if (failWrites) throw PlatformException(code: 'storage-unavailable');
+        if (call.method == 'write') {
+          secureToken = call.arguments['value'] as String;
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final adapter = FakeDioAdapter((_) => {'success': true});
+      final dio = Dio(BaseOptions(baseUrl: 'http://localhost'));
+      dio.httpClientAdapter = adapter;
+      final client = ApiClient(prefs: prefs, customDio: dio);
 
-    await client.saveSessionToken('new-token');
-    await client.get('/profile');
-    expect(secureToken, 'old-token');
-    expect(adapter.requests.last.headers['Authorization'], 'Bearer new-token');
+      await expectLater(client.saveSessionToken('new-token'), throwsException);
+      await client.get('/profile');
+      expect(secureToken, 'old-token');
+      expect(prefs.getString('auth_token'), isNull);
+      expect(prefs.getString('auth_token_fallback'), isNull);
+      expect(prefs.getBool('auth_session_active'), isNull);
+      expect(adapter.requests.last.headers['Authorization'], isNull);
 
-    failWrites = false;
-    await client.get('/profile');
-    expect(secureToken, 'new-token');
-    expect(prefs.getString('auth_token_fallback'), isNull);
-    expect(adapter.requests.last.headers['Authorization'], 'Bearer new-token');
-  });
+      failWrites = false;
+      await client.saveSessionToken('new-token');
+      await client.get('/profile');
+      expect(secureToken, 'new-token');
+      expect(prefs.getString('auth_token_fallback'), isNull);
+      expect(
+        adapter.requests.last.headers['Authorization'],
+        'Bearer new-token',
+      );
+    },
+  );
 
   test(
     'getAllPages follows totalPages and combines every page in order',

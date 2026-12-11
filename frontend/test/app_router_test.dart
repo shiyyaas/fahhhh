@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -28,6 +31,61 @@ class _SuccessfulAuthRepository implements AuthRepository {
 
 void main() {
   test(
+    'a profile response after logout does not restore the session',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final apiClient = apiClientWith(
+        FakeDioAdapter(
+          (_) => {
+            'success': true,
+            'user': {
+              'name': 'Updated',
+              'email': 'student@mescas.org',
+              'phone': '123',
+            },
+          },
+        ),
+        prefs: prefs,
+      );
+      final responseArrived = Completer<void>();
+      final releaseResponse = Completer<void>();
+      apiClient.dio.interceptors.add(
+        InterceptorsWrapper(
+          onResponse: (response, handler) async {
+            responseArrived.complete();
+            await releaseResponse.future;
+            handler.next(response);
+          },
+        ),
+      );
+      final container = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          authRepositoryProvider.overrideWithValue(_SuccessfulAuthRepository()),
+          apiClientProvider.overrideWithValue(apiClient),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.listen(authNotifierProvider, (_, _) {});
+      final notifier = container.read(authNotifierProvider.notifier);
+      await notifier.login('student@mescas.org', 'Password@123');
+      final save = notifier.updateProfile(
+        name: 'Updated',
+        email: null,
+        phone: '123',
+      );
+      await responseArrived.future;
+      await notifier.logout();
+      releaseResponse.complete();
+      await save;
+
+      expect(container.read(authNotifierProvider), isA<Unauthenticated>());
+      expect(prefs.getString('cached_user_profile'), isNull);
+    },
+  );
+
+  test(
     'profile updates preserve an untouched server email and refresh the cache',
     () async {
       SharedPreferences.setMockInitialValues({});
@@ -47,7 +105,9 @@ void main() {
         overrides: [
           sharedPreferencesProvider.overrideWithValue(prefs),
           authRepositoryProvider.overrideWithValue(_SuccessfulAuthRepository()),
-          apiClientProvider.overrideWithValue(apiClientWith(adapter)),
+          apiClientProvider.overrideWithValue(
+            apiClientWith(adapter, prefs: prefs),
+          ),
         ],
       );
       addTearDown(container.dispose);

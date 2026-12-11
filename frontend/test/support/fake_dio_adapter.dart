@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:fahhhh/core/network/api_client.dart';
 
 typedef FakeResponder = Map<String, dynamic> Function(RequestOptions request);
@@ -32,8 +33,8 @@ class FakeDioAdapter implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
-ApiClient apiClientWith(FakeDioAdapter adapter) {
+ApiClient apiClientWith(FakeDioAdapter adapter, {SharedPreferences? prefs}) {
   final dio = Dio(BaseOptions(baseUrl: 'http://localhost'));
   dio.httpClientAdapter = adapter;
-  return ApiClient(customDio: dio);
+  return ApiClient(customDio: dio, prefs: prefs);
 }

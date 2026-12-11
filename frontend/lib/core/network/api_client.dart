@@ -12,6 +12,7 @@ class ApiClient {
   final FlutterSecureStorage _secureStorage;
   final void Function()? _onUnauthorized;
   Future<void> _sessionOperation = Future<void>.value();
+  bool _sessionCleared = false;
 
   ApiClient({
     SharedPreferences? prefs,
@@ -74,65 +75,55 @@ class ApiClient {
   }
 
   Future<String?> _readSessionToken({bool migrate = true}) async {
-    final fallbackToken = _prefs?.getString('auth_token_fallback');
-    if (fallbackToken != null && fallbackToken.isNotEmpty) {
-      if (migrate) {
-        try {
-          await _secureStorage.write(key: 'auth_token', value: fallbackToken);
-          await _prefs?.remove('auth_token');
-          await _prefs?.remove('auth_token_fallback');
-        } catch (_) {
-          // Keep the latest token available until secure storage works again.
-        }
-      }
-      return fallbackToken;
-    }
-
-    final legacyToken = _prefs?.getString('auth_token');
-    String? secureToken;
+    if (_sessionCleared) return null;
     try {
-      secureToken = await _secureStorage.read(key: 'auth_token');
-      if (migrate && legacyToken != null) {
-        if (secureToken != null && secureToken.isNotEmpty) {
-          await _prefs?.remove('auth_token');
-        } else if (legacyToken.isNotEmpty) {
-          await _secureStorage.write(key: 'auth_token', value: legacyToken);
-          await _prefs?.remove('auth_token');
+      if (migrate) {
+        final fallback = _prefs?.getString('auth_token_fallback');
+        final legacy = _prefs?.getString('auth_token');
+        final stored = await _secureStorage.read(key: 'auth_token');
+        final token = fallback ?? stored ?? legacy;
+        if (token == null || token.isEmpty) return null;
+        if (token != stored) {
+          await _secureStorage.write(key: 'auth_token', value: token);
         }
+        if (fallback != null) await _prefs?.remove('auth_token_fallback');
+        if (legacy != null) await _prefs?.remove('auth_token');
+        return token;
       }
+      return await _secureStorage.read(key: 'auth_token');
     } catch (_) {
-      // Keep the legacy preference available if secure storage is unavailable.
+      return null;
     }
-    return secureToken != null && secureToken.isNotEmpty
-        ? secureToken
-        : legacyToken;
   }
 
   Future<void> saveSessionToken(String token) => _withSessionToken(() async {
-    var storedSecurely = false;
     try {
       await _secureStorage.write(key: 'auth_token', value: token);
-      storedSecurely = true;
     } catch (_) {
-      if (await _prefs?.setString('auth_token_fallback', token) != true) {
-        rethrow;
-      }
-      try {
-        await _secureStorage.delete(key: 'auth_token');
-      } catch (_) {
-        // The fallback token takes precedence even if the old entry remains.
-      }
+      await _clearSession();
+      throw Exception(
+        'Unable to store your session securely. Try signing in again.',
+      );
     }
+    _sessionCleared = false;
+    await _prefs?.remove('auth_token_fallback');
+    await _prefs?.remove('auth_token');
     await _prefs?.setBool('auth_session_active', true);
-    if (storedSecurely) {
-      await _prefs?.remove('auth_token_fallback');
-      await _prefs?.remove('auth_token');
+  });
+
+  Future<void> cacheProfileIfCurrent(
+    String profile,
+    bool Function() isCurrent,
+  ) => _withSessionToken(() async {
+    if (isCurrent()) {
+      await _prefs?.setString('cached_user_profile', profile);
     }
   });
 
   Future<void> clearSession() => _withSessionToken(_clearSession);
 
   Future<void> _clearSession() async {
+    _sessionCleared = true;
     try {
       await _secureStorage.delete(key: 'auth_token');
     } catch (_) {}
