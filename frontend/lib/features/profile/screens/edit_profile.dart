@@ -1,4 +1,6 @@
 import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -28,6 +30,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   late final TextEditingController _nameController;
   late final TextEditingController _phoneController;
   late final TextEditingController _emailController;
+  late final String _initialEmail;
   final _passwordController = TextEditingController();
   XFile? _pickedImage;
   Uint8List? _pickedImageBytes;
@@ -39,7 +42,8 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     final user = ref.read(authProvider).user;
     _nameController = TextEditingController(text: user?.name ?? '');
     _phoneController = TextEditingController(text: user?.phone ?? '');
-    _emailController = TextEditingController(text: user?.email ?? '');
+    _initialEmail = user?.email ?? '';
+    _emailController = TextEditingController(text: _initialEmail);
   }
 
   @override
@@ -129,7 +133,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
 
     final changesEmail =
         _emailController.text.trim().toLowerCase() !=
-        user.email.trim().toLowerCase();
+        _initialEmail.trim().toLowerCase();
 
     return Scaffold(
       body: SafeArea(
@@ -271,7 +275,9 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                                     .read(authNotifierProvider.notifier)
                                     .updateProfile(
                                       name: _nameController.text.trim(),
-                                      email: _emailController.text.trim(),
+                                      email: changesEmail
+                                          ? _emailController.text.trim()
+                                          : null,
                                       phone: _phoneController.text.trim(),
                                       currentPassword: changesEmail
                                           ? _passwordController.text
@@ -279,9 +285,17 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                                     );
                               } catch (e) {
                                 if (!context.mounted) return;
+                                final errorData = e is DioException
+                                    ? e.response?.data
+                                    : null;
+                                final message = errorData is Map
+                                    ? errorData['message'] as String?
+                                    : null;
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
-                                    content: Text('Unable to save profile: $e'),
+                                    content: Text(
+                                      message ?? 'Unable to save profile.',
+                                    ),
                                   ),
                                 );
                                 return;

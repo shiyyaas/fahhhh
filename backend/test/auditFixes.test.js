@@ -686,6 +686,34 @@ test("profile email changes require the current password and clear old reset lin
   assert.equal(response.statusCode, 200);
 });
 
+test("profile password checks are throttled per user across new email addresses", async (t) => {
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const student = users.find((entry) => entry._id === ids.studentUser);
+  const update = async (userId, body) => {
+    const response = makeRes();
+    await authController.updateProfile({ user: { userId }, body }, response);
+    return response;
+  };
+
+  const attempts = await Promise.all(Array.from({ length: 6 }, (_, i) =>
+    update(student._id, { email: `new-${i}@mescas.org`, currentPassword: "wrong" })
+  ));
+  assert.equal(attempts.filter((response) => response.statusCode === 403).length, 5);
+  const limited = attempts.find((response) => response.statusCode === 429);
+  assert.equal(limited.headers["retry-after"], "900");
+  assert.equal(users.find((entry) => entry._id === student._id).email, student.email);
+  assert.equal((await update(student._id, { name: "Updated Student" })).statusCode, 200);
+  assert.equal((await update(ids.teacherUser, {
+    email: "new-teacher@mescas.org", currentPassword: "Password@123",
+  })).statusCode, 200);
+
+  now += 15 * 60 * 1000;
+  assert.equal((await update(student._id, {
+    email: "new-student@mescas.org", currentPassword: "Password@123",
+  })).statusCode, 200);
+});
+
 test("teacher update rejects an obsolete snapshot on transaction retry", async (t) => {
   const before = new Date("2026-12-01T00:00:00Z");
   const after = new Date("2026-12-01T00:00:01Z");

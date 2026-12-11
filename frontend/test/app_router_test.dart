@@ -27,6 +27,67 @@ class _SuccessfulAuthRepository implements AuthRepository {
 }
 
 void main() {
+  test(
+    'profile updates preserve an untouched server email and refresh the cache',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final adapter = FakeDioAdapter((request) {
+        final data = request.data as Map;
+        return {
+          'success': true,
+          'user': {
+            'name': data['name'],
+            'email': data['email'] ?? 'server@mescas.org',
+            'phone': data['phone'],
+          },
+        };
+      });
+      final container = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          authRepositoryProvider.overrideWithValue(_SuccessfulAuthRepository()),
+          apiClientProvider.overrideWithValue(apiClientWith(adapter)),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.listen(authNotifierProvider, (_, _) {});
+      final notifier = container.read(authNotifierProvider.notifier);
+      await notifier.login('cached@mescas.org', 'Password@123');
+
+      await notifier.updateProfile(
+        name: 'New name',
+        email: null,
+        phone: '1234567890',
+      );
+      expect(adapter.requests.single.data, {
+        'name': 'New name',
+        'phone': '1234567890',
+      });
+      expect(
+        container.read(authNotifierProvider).user?.email,
+        'server@mescas.org',
+      );
+      expect(
+        prefs.getString('cached_user_profile'),
+        contains('server@mescas.org'),
+      );
+
+      await notifier.updateProfile(
+        name: 'New name',
+        email: 'replacement@mescas.org',
+        phone: '1234567890',
+        currentPassword: 'Password@123',
+      );
+      expect(adapter.requests.last.data, {
+        'name': 'New name',
+        'phone': '1234567890',
+        'email': 'replacement@mescas.org',
+        'currentPassword': 'Password@123',
+      });
+    },
+  );
+
   final redirectCases = <(String, String)>[
     ('/profile/edit?tab=contact#details', '/profile/edit?tab=contact#details'),
     ('//invalid.example', '/home'),

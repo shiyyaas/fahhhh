@@ -1,6 +1,7 @@
 const ipEmailBuckets = new Map();
 const accountBuckets = new Map();
 const ipBuckets = new Map();
+const profilePasswordBuckets = new Map();
 
 const pruneExpired = (map, now, timestampKey = "resetAt") => {
     if (map.size <= 10000) return;
@@ -98,12 +99,35 @@ const createRateLimit = ({
     return next();
 };
 
+// Reserve the attempt before bcrypt runs so concurrent guesses share the cap.
+exports.reserveProfilePasswordAttempt = (userId, res) => {
+    const now = Date.now();
+    const key = String(userId);
+    let bucket = profilePasswordBuckets.get(key);
+    if (!bucket || bucket.resetAt <= now) {
+        bucket = { count: 0, resetAt: now + 15 * 60 * 1000 };
+        profilePasswordBuckets.set(key, bucket);
+        pruneExpired(profilePasswordBuckets, now);
+    }
+    if (bucket.count >= 5) {
+        rejectTooManyRequests(res, bucket.resetAt - now);
+        return false;
+    }
+    bucket.count++;
+    return true;
+};
+
+exports.clearProfilePasswordAttempts = (userId) => {
+    profilePasswordBuckets.delete(String(userId));
+};
+
 exports.createRateLimit = createRateLimit;
 
 exports.resetRateLimits = () => {
     ipEmailBuckets.clear();
     accountBuckets.clear();
     ipBuckets.clear();
+    profilePasswordBuckets.clear();
 };
 
 exports.authRateLimit = createRateLimit({

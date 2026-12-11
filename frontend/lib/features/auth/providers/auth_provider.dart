@@ -76,38 +76,36 @@ class AuthNotifier extends _$AuthNotifier {
 
   Future<void> updateProfile({
     required String name,
-    required String email,
+    required String? email,
     required String phone,
     String? currentPassword,
   }) async {
     final currentState = state;
     if (currentState is Authenticated) {
+      // Omit an untouched email so a stale local profile cannot overwrite it.
+      final response = await ref
+          .read(apiClientProvider)
+          .put<Map<String, dynamic>>(
+            '/auth/profile',
+            data: {
+              'name': name,
+              'phone': phone,
+              if (email != null) 'email': email,
+              if (email != null && currentPassword != null)
+                'currentPassword': currentPassword,
+            },
+          );
+      final savedProfile = response.data?['user'] as Map<String, dynamic>;
       final updatedUser = currentState.user.copyWith(
-        name: name,
-        email: email,
-        phone: phone,
+        name: savedProfile['name'] as String,
+        email: savedProfile['email'] as String,
+        phone: savedProfile['phone'] as String,
       );
-
-      // Cache user session in SharedPreferences
       final prefs = ref.read(sharedPreferencesProvider);
-      try {
-        final apiClient = ref.read(apiClientProvider);
-        await apiClient.put(
-          '/auth/profile',
-          data: {
-            'name': name,
-            'email': email,
-            'phone': phone,
-            if (currentPassword != null) 'currentPassword': currentPassword,
-          },
-        );
-        await prefs.setString(
-          'cached_user_profile',
-          jsonEncode(updatedUser.toJson()),
-        );
-      } catch (_) {
-        rethrow;
-      }
+      await prefs.setString(
+        'cached_user_profile',
+        jsonEncode(updatedUser.toJson()),
+      );
       state = Authenticated(updatedUser);
     }
   }

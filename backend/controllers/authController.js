@@ -5,6 +5,10 @@ const Batch = require("../models/Batch");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const { runInTransaction } = require("../utils/runTransaction");
+const {
+  reserveProfilePasswordAttempt,
+  clearProfilePasswordAttempts,
+} = require("../middleware/rateLimit");
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -250,13 +254,17 @@ exports.updateProfile = async (req, res) => {
 
     if (userUpdates.email && userUpdates.email !== previousEmail.toLowerCase().trim()) {
       const { currentPassword } = body;
-      if (typeof currentPassword !== "string" || !currentPassword || currentPassword.length > 128 ||
-          !await bcrypt.compare(currentPassword, user.password)) {
+      const validPasswordInput =
+        typeof currentPassword === "string" && currentPassword.length > 0 && currentPassword.length <= 128;
+      if (validPasswordInput && !reserveProfilePasswordAttempt(user._id, res)) return;
+
+      if (!validPasswordInput || !await bcrypt.compare(currentPassword, user.password)) {
         return res.status(403).json({
           success: false,
           message: "Enter your current password to change your email",
         });
       }
+      clearProfilePasswordAttempts(user._id);
       userUpdates.resetPasswordToken = null;
       userUpdates.resetPasswordExpires = null;
 
