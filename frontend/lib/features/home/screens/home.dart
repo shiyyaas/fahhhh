@@ -109,39 +109,16 @@ class Home extends ConsumerWidget {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Text(
-                                'Unable to load timetable: $error',
+                                'Unable to load timetable: ${error.toString().replaceFirst('Exception: ', '')}',
                                 textAlign: TextAlign.center,
                               ),
                               const SizedBox(height: 12),
                               TextButton(
                                 onPressed: () {
-                                  final user = auth.user;
-                                  if (user?.isHOD ?? false) {
-                                    final teacherId =
-                                        user?.teacherId ?? user?.profileId;
-                                    if (teacherId != null &&
-                                        teacherId.isNotEmpty) {
-                                      ref.invalidate(
-                                        teacherTimetableProvider(teacherId),
-                                      );
-                                    }
-                                  } else if (user?.role == UserRole.student) {
-                                    final batchId = user?.batchId;
-                                    if (batchId != null && batchId.isNotEmpty) {
-                                      ref.invalidate(
-                                        batchTimetableProvider(batchId),
-                                      );
-                                    }
-                                  } else if (user != null) {
-                                    final teacherId =
-                                        user.teacherId ?? user.profileId;
-                                    if (teacherId != null &&
-                                        teacherId.isNotEmpty) {
-                                      ref.invalidate(
-                                        teacherTimetableProvider(teacherId),
-                                      );
-                                    }
-                                  }
+                                  ref.invalidate(studentBatchProvider);
+                                  ref.invalidate(batchTimetableProvider);
+                                  ref.invalidate(teacherTimetableProvider);
+                                  ref.invalidate(userTimetableProvider);
                                   ref.invalidate(homeTimetableProvider);
                                 },
                                 child: const Text('Retry'),

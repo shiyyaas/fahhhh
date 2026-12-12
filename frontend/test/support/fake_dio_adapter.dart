@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:fahhhh/core/network/api_client.dart';
 
@@ -39,6 +38,5 @@ class FakeDioAdapter implements HttpClientAdapter {
 ApiClient apiClientWith(FakeDioAdapter adapter, {SharedPreferences? prefs}) {
   final dio = Dio(BaseOptions(baseUrl: 'http://localhost'));
   dio.httpClientAdapter = adapter;
-  FlutterSecureStorage.setMockInitialValues({});
   return ApiClient(customDio: dio, prefs: prefs);
 }

@@ -323,7 +323,9 @@ class Profile extends ConsumerWidget {
                           await ref
                               .read(authNotifierProvider.notifier)
                               .logout();
-                        } catch (_) {
+                        } catch (error, stackTrace) {
+                          debugPrint('Secure session cleanup failed: ${error.runtimeType}');
+                          debugPrintStack(stackTrace: stackTrace);
                           messenger.showSnackBar(
                             const SnackBar(
                               content: Text(

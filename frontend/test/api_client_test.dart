@@ -1,3 +1,4 @@
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -55,6 +56,26 @@ void main() {
     },
   );
 
+  test('an active marker without a stored token expires the session', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({'auth_session_active': true});
+    final prefs = await SharedPreferences.getInstance();
+    final adapter = FakeDioAdapter((_) => {'success': true});
+    final dio = Dio(BaseOptions(baseUrl: 'http://localhost'))
+      ..httpClientAdapter = adapter;
+    var expired = false;
+    final client = ApiClient(
+      customDio: dio,
+      prefs: prefs,
+      onUnauthorized: () => expired = true,
+    );
+
+    await client.get('/profile');
+    expect(expired, isTrue);
+    expect(prefs.getBool('auth_session_active'), isFalse);
+    expect(adapter.requests.single.headers['Authorization'], isNull);
+  });
+
   test(
     'getAllPages follows totalPages and combines every page in order',
     () async {
@@ -68,6 +89,7 @@ void main() {
         };
       });
 
+      FlutterSecureStorage.setMockInitialValues({});
       final items = await apiClientWith(adapter).getAllPages(
         '/things',
         listKey: 'items',

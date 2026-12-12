@@ -145,6 +145,14 @@ class _AttendanceChartState extends State<AttendanceChart>
   }
 
   @override
+  void didUpdateWidget(covariant AttendanceChart oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.isComparison && oldWidget.customData != widget.customData) {
+      _currentValues = List<double>.from(_getDataForFilter(_selectedFilter));
+    }
+  }
+
+  @override
   void dispose() {
     _revealController.dispose();
     super.dispose();

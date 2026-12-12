@@ -47,7 +47,7 @@ The route middleware responds with HTTP 401 for a missing, invalid, or expired
 token and HTTP 403 for a role/resource disallowed by the route. Login and
 password reset endpoints share a ceiling of 100 requests per client IP per
 15-minute window. Requests with an email also have a limit of 10 per IP and
-normalized email, with backoff starting on the fifth attempt. Consult [ROLE_PERMISSION_MATRIX.md](./ROLE_PERMISSION_MATRIX.md) for
+normalized email, with backoff after the fifth attempt. Consult [ROLE_PERMISSION_MATRIX.md](./ROLE_PERMISSION_MATRIX.md) for
 role and department scopes.
 
 Illustrative Dart request using `package:http`:

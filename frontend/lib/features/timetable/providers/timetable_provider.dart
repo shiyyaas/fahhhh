@@ -181,7 +181,7 @@ final homeTimetableProvider = FutureProvider<List<TimetableSlot>>((ref) async {
   if (user?.isHOD ?? false) {
     final teacherId = user?.teacherId ?? user?.profileId;
     if (teacherId == null || teacherId.isEmpty) {
-      throw StateError('Your account is not linked to a teacher profile.');
+      throw const TimetableScopeException('Your account is not linked to a teacher profile.');
     }
     return ref.watch(teacherTimetableProvider(teacherId).future);
   }

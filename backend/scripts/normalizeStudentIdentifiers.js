@@ -11,7 +11,7 @@ async function normalizeStudentIdentifiers() {
         const email = typeof student.email === "string" ? student.email.trim().toLowerCase() : "";
         const registerNo = typeof student.registerNo === "string" ? student.registerNo.trim() : "";
         if (!email || !registerNo) {
-            throw new Error("Student data contains an empty email or register number. Correct it before migrating.");
+            throw new Error(`Student ${student._id} has an empty email or register number. Correct it before migrating.`);
         }
         if (emails.has(email)) {
             throw new Error(`Student email collision between records ${emails.get(email)} and ${student._id}`);
@@ -25,7 +25,7 @@ async function normalizeStudentIdentifiers() {
             changes.push({
                 updateOne: {
                     filter: { _id: student._id, email: student.email, registerNo: student.registerNo },
-                    update: { $set: { email, registerNo } },
+                    update: { $set: { email, registerNo, updatedAt: new Date() } },
                 },
             });
         }
@@ -38,7 +38,19 @@ async function normalizeStudentIdentifiers() {
 
     for (let offset = 0; offset < changes.length; offset += 500) {
         const batch = changes.slice(offset, offset + 500);
-        const result = await students.bulkWrite(batch);
+        let result;
+        try {
+            result = await students.bulkWrite(batch);
+        } catch (error) {
+            if (error.code === 11000) {
+                const recordIds = (error.writeErrors ?? [])
+                    .map(({ index }) => batch[index]?.updateOne.filter._id)
+                    .filter(Boolean);
+                const detail = recordIds.length ? ` for student records ${recordIds.join(", ")}` : "";
+                throw new Error(`A unique index rejected the migration${detail}. Resolve the conflict and rerun the dry run.`);
+            }
+            throw error;
+        }
         if (result.matchedCount !== batch.length) {
             throw new Error("Students changed during migration. Pause writes and run the migration again.");
         }
@@ -58,8 +70,6 @@ async function main() {
 }
 
 main().catch((error) => {
-    console.error(error.code === 11000
-        ? "A unique index rejected the migration. Check for duplicate identifiers."
-        : error.message);
+    console.error(error.message);
     process.exitCode = 1;
 });

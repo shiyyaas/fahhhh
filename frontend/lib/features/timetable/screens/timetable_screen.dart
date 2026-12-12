@@ -193,18 +193,6 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
     );
   }
 
-  bool _matchesTeacher(String slotTeacher, String targetTeacher) {
-    final st = slotTeacher.toLowerCase().replaceAll('.', '').trim();
-    final tt = targetTeacher.toLowerCase().replaceAll('.', '').trim();
-    if (st == tt) return true;
-    if (st.contains(tt) || tt.contains(st)) return true;
-    final tTokens = tt.split(RegExp(r'\s+'));
-    for (var t in tTokens) {
-      if (t.length >= 3 && st.contains(t)) return true;
-    }
-    return false;
-  }
-
   String _normalizeTeacherName(String name) => name
       .toLowerCase()
       .replaceAll('.', '')
@@ -322,7 +310,7 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
               : user?.name ?? '');
     DepartmentTeacher? selectedTeacherRecord;
     for (final teacher in deptTeachers) {
-      if (_matchesTeacher(teacher.name, selectedTeacherName)) {
+      if (_normalizeTeacherName(teacher.name) == _normalizeTeacherName(selectedTeacherName)) {
         selectedTeacherRecord = teacher;
         break;
       }
@@ -357,7 +345,7 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
           slot.teacherId!.isNotEmpty) {
         return slot.teacherId == selectedTeacherId;
       }
-      return _matchesTeacher(slot.teacherName, selectedTeacherName);
+      return _normalizeTeacherName(slot.teacherName) == _normalizeTeacherName(selectedTeacherName);
     }).toList();
 
     int minutes(TimeOfDay t) => t.hour * 60 + t.minute;
@@ -503,7 +491,7 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                   isHOD: isHOD,
                   isHodEditing: _isHodEditing,
                   isTeacherSchedule: !classView,
-                  onCellTap: _handleCellTap,
+                  onCellTap: (slot, day, period) => _handleCellTap(slot, day, period, targetClass),
                 ),
 
               const SizedBox(height: 24),
@@ -516,7 +504,7 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
 
   // ── Cell interaction dispatcher ───────────────────────────────────────────
 
-  void _handleCellTap(TimetableSlot? slot, int day, int period) {
+  void _handleCellTap(TimetableSlot? slot, int day, int period, String? targetClass) {
     final auth = ref.read(authProvider);
     final isHOD = (auth.user?.isHOD ?? false) && !widget.forceTeacherMode;
 
@@ -525,7 +513,7 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
         _showSwapTeacherSelection(slot);
       }
     } else if (isHOD && _isHodEditing) {
-      _showTimetableEditor(slot, day);
+      _showTimetableEditor(slot, day, targetClass);
     } else if (slot != null) {
       _showSlotDetailsModal(slot);
     }
@@ -635,7 +623,7 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
     );
   }
 
-  Future<void> _showTimetableEditor(TimetableSlot? existing, int day) async {
+  Future<void> _showTimetableEditor(TimetableSlot? existing, int day, String? targetClass) async {
     try {
       final results = await Future.wait([
         ref.read(departmentClassesProvider.future),
@@ -663,7 +651,7 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
       }
 
       final matchingBatches = classes
-          .where((e) => e.name == (existing?.classId ?? _selectedSortClass))
+          .where((e) => (existing?.batchId != null && e.id == existing?.batchId) || e.name == (existing?.classId ?? targetClass))
           .toList();
       final batch = matchingBatches.isNotEmpty
           ? matchingBatches.first

@@ -1,3 +1,4 @@
+import 'package:fahhhh/features/department/widgets/roster_error_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -93,25 +94,9 @@ class _DepartmentClassScreenState extends ConsumerState<DepartmentClassScreen> {
                   ? studentsAsync.when(
                       loading: () =>
                           const Center(child: CircularProgressIndicator()),
-                      error: (error, _) => Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                'Unable to load class roster: $error',
-                                textAlign: TextAlign.center,
-                              ),
-                              TextButton(
-                                onPressed: () => ref.invalidate(
-                                  departmentStudentsProvider(widget.classId),
-                                ),
-                                child: const Text('Retry'),
-                              ),
-                            ],
-                          ),
-                        ),
+                      error: (_, _) => RosterErrorView(
+                        message: 'Unable to load class roster.',
+                        onRetry: () => ref.invalidate(departmentStudentsProvider(widget.classId)),
                       ),
                       data: (students) => _StudentsView(
                         students: students,

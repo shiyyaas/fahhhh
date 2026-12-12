@@ -50,13 +50,16 @@ async function paginateQuery(
 
   let pagedQuery = query;
   if (supportsDbPaging) {
+    if (typeof query.sort === "function" && !Object.hasOwn(query.options?.sort ?? {}, "_id")) {
+      pagedQuery = pagedQuery.sort({ _id: 1 });
+    }
     pagedQuery = pagedQuery.skip(skip).limit(limit);
   }
 
   const [rawItems, countedTotal] = await Promise.all([
     pagedQuery,
     supportsDbPaging && typeof Model.countDocuments === "function"
-      ? Model.countDocuments(filter)
+      ? Model.countDocuments(query.getFilter?.() ?? filter)
       : Promise.resolve(null),
   ]);
 
@@ -95,6 +98,7 @@ function paginateArray(items = [], queryParams = {}, options = {}) {
 }
 
 module.exports = {
+  hasPaginationParams,
   parsePagination,
   paginateQuery,
   paginateArray,

@@ -118,10 +118,10 @@ app.use((error, req, res, next) => {
   const isBadRequest =
     error.status === 400 ||
     error.statusCode === 400 ||
-    error instanceof SyntaxError ||
     error.type === 'entity.parse.failed' ||
     error.name === 'MulterError' ||
-    /multipart|boundary|unexpected end of form|Only JPG, PNG and WEBP/i.test(message);
+    (req.is('multipart/form-data') &&
+      ['Multipart: Boundary not found', 'Unexpected end of form', 'Malformed part header'].includes(message));
 
   const status = isTooLarge ? 413 : isBadRequest ? 400 : 500;
   return res.status(status).json({

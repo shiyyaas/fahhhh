@@ -1,9 +1,11 @@
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fahhhh/features/department/repositories/department_repository.dart';
 
 import 'support/fake_dio_adapter.dart';
 
 void main() {
+  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
   test('getClasses returns the batches from every page', () async {
     final adapter = FakeDioAdapter((request) {
       final page = request.queryParameters['page'] as int;

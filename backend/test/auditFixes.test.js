@@ -383,6 +383,9 @@ const mocks = {
     },
   },
   "../models/Timetable": {
+    find(filter = {}) {
+      return makeChain(timetableRows.filter((row) => matches(row, filter)), true);
+    },
     findOne(filter = {}) {
       return makeChain(timetableRows.find((t) => matches(t, filter)) || null);
     },
@@ -493,9 +496,6 @@ Module._load = function (request, parent, isMain) {
     parent &&
     parent.filename === path.resolve(__dirname, "../utils/runTransaction.js")
   ) {
-    return transactionMongoose;
-  }
-  if (request === "mongoose" && parent?.filename === path.resolve(__dirname, "../utils/runTransaction.js")) {
     return transactionMongoose;
   }
   if (
@@ -1337,7 +1337,7 @@ test("getStudents preserves full roster when page and limit are omitted, and pag
   assert.equal(fullRes.body.total, 26);
   assert.equal(fullRes.body.totalPages, 1);
   assert.equal(fullRes.body.page, 1);
-  assert.equal(fullRes.body.limit, 26);
+  assert.equal(fullRes.body.limit, undefined);
 
   // Explicit pagination params still return the requested slice
   const pagedRes = makeRes();
@@ -1451,4 +1451,74 @@ test("leave application rolls back standalone writes after a notification failur
   assert.equal(res.statusCode, 500);
   assert.equal(leaves.length, existingLeaves);
   assert.equal(notifications.length, existingNotifications);
+});
+
+test("standalone transaction fallback never repeats a completed callback", async (t) => {
+  const { runInTransaction } = require("../utils/runTransaction");
+  const standalone = Object.assign(new Error(
+    "Transaction numbers are only allowed on a replica set member or mongos"
+  ), { name: "MongoServerError", code: 20 });
+  transactionConnection.readyState = 1;
+  t.after(() => { transactionConnection.readyState = 0; });
+  const session = {
+    async withTransaction(operation) {
+      await operation();
+      throw standalone;
+    },
+    async endSession() {},
+  };
+  t.mock.method(transactionMongoose, "startSession", async () => session);
+  const attempts = [];
+  const result = await runInTransaction((current) => {
+    attempts.push(current);
+    if (current) throw standalone;
+    return "fallback";
+  });
+  assert.equal(result, "fallback");
+  assert.deepEqual(attempts, [session, null]);
+
+  attempts.length = 0;
+  await assert.rejects(runInTransaction((current) => attempts.push(current)), standalone);
+  assert.deepEqual(attempts, [session]);
+});
+
+test("teacher batch timetable route verifies roster scope", async () => {
+  const token = jwt.sign({ userId: ids.teacherUser, role: "TEACHER" }, process.env.JWT_SECRET);
+  const otherBatch = "660000000000000000000099";
+  batches.push({ _id: otherBatch, department: "Computer Science", isActive: true });
+  const read = (id) => fetch(`${baseUrl}/api/timetable/batch/${id}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal((await read(ids.batch)).status, 200);
+  assert.equal((await read(otherBatch)).status, 403);
+});
+
+test("self-service profile rolls back the account when profile synchronization fails", async (t) => {
+  t.mock.method(mocks["../models/Student"], "findOneAndUpdate", async () => {
+    throw new Error("Simulated profile update failure");
+  });
+  const oldName = users.find((user) => user._id === ids.studentUser).name;
+  const res = makeRes();
+  await authController.updateProfile({
+    user: { userId: ids.studentUser, role: "STUDENT" },
+    body: { name: "Unsaved profile name" },
+  }, res);
+  assert.equal(res.statusCode, 500);
+  assert.equal(users.find((user) => user._id === ids.studentUser).name, oldName);
+});
+
+test("HOD subject attendance is scoped even without a batch filter", async () => {
+  const foreignBatch = "660000000000000000000098";
+  batches.push({ _id: foreignBatch, department: "Commerce", isActive: true });
+  attendanceRows.push(
+    { _id: "local", subject: ids.subject, batch: ids.batch, status: "Present" },
+    { _id: "foreign", subject: ids.subject, batch: foreignBatch, status: "Absent" }
+  );
+  const token = jwt.sign({ userId: ids.hodUser, role: "HOD" }, process.env.JWT_SECRET);
+  const response = await fetch(`${baseUrl}/api/attendance/subject/${ids.subject}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(response.status, 200);
+  const { attendance } = await response.json();
+  assert.deepEqual(attendance.map((record) => record._id), ["local"]);
 });

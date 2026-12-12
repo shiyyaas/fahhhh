@@ -489,7 +489,7 @@ exports.deleteTeacher = async (req, res) => {
     try {
         const deleted = await runInTransaction(async (session) => {
             const opts = session ? { session } : {};
-            const teacher = await Teacher.findByIdAndDelete(req.params.id, opts);
+            const teacher = await Teacher.findById(req.params.id, "email", opts);
             if (!teacher) return null;
 
             const cleanupTasks = [
@@ -512,7 +512,7 @@ exports.deleteTeacher = async (req, res) => {
             ];
             await runCleanupWrites(session, cleanupTasks);
 
-            return teacher;
+            return Teacher.findByIdAndDelete(req.params.id, opts);
         });
 
         if (!deleted) {

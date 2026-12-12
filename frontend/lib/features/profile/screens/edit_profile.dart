@@ -30,7 +30,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   late final TextEditingController _nameController;
   late final TextEditingController _phoneController;
   late final TextEditingController _emailController;
-  late final String _initialEmail;
+  late String _initialEmail;
   final _passwordController = TextEditingController();
   XFile? _pickedImage;
   Uint8List? _pickedImageBytes;
@@ -279,6 +279,10 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                                     );
                                 savedProfile = true;
                                 if (!mounted) return;
+                                setState(() {
+                                  _initialEmail = ref.read(authProvider).user?.email ?? _initialEmail;
+                                  _passwordController.clear();
+                                });
                                 if (_pickedImage != null) {
                                   await ref
                                       .read(authNotifierProvider.notifier)
@@ -294,6 +298,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                                     : null;
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
+                                    backgroundColor: AppColors.danger,
                                     content: Text(
                                       savedProfile
                                           ? 'Profile details saved. Unable to upload the avatar.'

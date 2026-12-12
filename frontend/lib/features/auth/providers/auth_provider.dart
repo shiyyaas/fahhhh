@@ -4,7 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import '../../../core/network/session_providers.dart';
 
 import '../models/auth_state.dart';
 import '../models/current_user.dart';
@@ -13,14 +13,9 @@ import '../../../core/network/api_endpoints.dart';
 import '../repositories/auth_repository.dart';
 import '../repositories/network_auth_repository.dart';
 
-part 'auth_provider.g.dart';
+export '../../../core/network/session_providers.dart' show sharedPreferencesProvider;
 
-// Maintain the existing global SharedPreferences provider
-final sharedPreferencesProvider = Provider<SharedPreferences>((ref) {
-  throw UnimplementedError(
-    "sharedPreferencesProvider must be overridden in main.dart",
-  );
-});
+part 'auth_provider.g.dart';
 
 // Code generated AuthRepository provider
 @riverpod
@@ -172,8 +167,14 @@ class AuthNotifier extends _$AuthNotifier {
       if (identical(state, currentState)) state = Authenticated(updatedUser);
 
       return fullAvatarUrl;
-    } catch (e) {
-      throw Exception('Profile photo upload failed: $e');
+    } on DioException catch (error) {
+      final data = error.response?.data;
+      throw Exception(data is Map && data['message'] != null
+          ? data['message'].toString()
+          : 'Profile photo upload failed.');
+    } catch (error) {
+      final message = error.toString().replaceFirst('Exception: ', '');
+      throw Exception('Profile photo upload failed: $message');
     }
   }
 }

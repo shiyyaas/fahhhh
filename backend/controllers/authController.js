@@ -316,24 +316,45 @@ exports.updateProfile = async (req, res) => {
         opts
       );
 
-      if (user.role === "STUDENT" && Object.keys(studentUpdates).length > 0) {
-        await Student.findOneAndUpdate(
-          { email: previousEmailRegex },
-          { $set: studentUpdates },
-          opts
-        );
-      } else if ((user.role === "TEACHER" || user.role === "HOD") && Object.keys(teacherUpdates).length > 0) {
-        await Teacher.findOneAndUpdate(
-          { email: previousEmailRegex },
-          { $set: teacherUpdates },
-          opts
-        );
+      if (!savedUser) return null;
+      const Profile = user.role === "STUDENT" ? Student : Teacher;
+      const profileUpdates = user.role === "STUDENT" ? studentUpdates : teacherUpdates;
+      try {
+        if (Object.keys(profileUpdates).length > 0) {
+          await Profile.findOneAndUpdate(
+            { email: previousEmailRegex },
+            { $set: profileUpdates },
+            opts
+          );
+        }
+      } catch (error) {
+        if (!session) {
+          const restore = { $set: {}, $unset: {} };
+          for (const key of Object.keys(userUpdates)) {
+            if (user[key] === undefined) restore.$unset[key] = 1;
+            else restore.$set[key] = user[key];
+          }
+          const filter = { _id: user._id, ...userUpdates };
+          if (savedUser.updatedAt) filter.updatedAt = savedUser.updatedAt;
+          try {
+            if (!await User.findOneAndUpdate(filter, restore)) {
+              throw new Error("User changed before rollback");
+            }
+          } catch (rollbackError) {
+            console.error("Profile update rollback failed", { userId: String(user._id) });
+            throw new Error("Profile update could not be rolled back", { cause: rollbackError });
+          }
+        }
+        throw error;
       }
 
       return savedUser;
     });
 
-    const userPayload = await buildUserPayload(updatedUser || { ...user.toObject(), ...userUpdates });
+    if (!updatedUser) {
+      return res.status(404).json({ success: false, message: "User not found" });
+    }
+    const userPayload = await buildUserPayload(updatedUser);
 
     return res.status(200).json({
       success: true,

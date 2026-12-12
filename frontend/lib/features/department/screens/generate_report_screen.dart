@@ -1,3 +1,4 @@
+import '../widgets/roster_error_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -176,6 +177,7 @@ class _GenerateReportScreenState extends ConsumerState<GenerateReportScreen> {
       );
     }
     if (studentsAsync.hasError) {
+      debugPrint('Report roster load failed: ${studentsAsync.error}');
       return Scaffold(
         body: AppScreenScaffold(
           child: Column(
@@ -183,24 +185,9 @@ class _GenerateReportScreenState extends ConsumerState<GenerateReportScreen> {
               const SizedBox(height: 8),
               backHeader,
               Expanded(
-                child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          'Unable to load class roster: ${studentsAsync.error}',
-                          textAlign: TextAlign.center,
-                        ),
-                        TextButton(
-                          onPressed: () =>
-                              ref.invalidate(_reportRosterProvider(classId)),
-                          child: const Text('Retry'),
-                        ),
-                      ],
-                    ),
-                  ),
+                child: RosterErrorView(
+                  message: 'Unable to load the class roster.',
+                  onRetry: () => ref.invalidate(_reportRosterProvider(classId)),
                 ),
               ),
             ],

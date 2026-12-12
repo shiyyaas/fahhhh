@@ -122,15 +122,11 @@ class AttendanceRepository {
   /// Get batch attendance list
   Future<List<dynamic>> getBatchAttendance(String batchId) async {
     if (batchId.isEmpty) return [];
-    try {
-      return await _apiClient.getAllPages(
-        ApiEndpoints.batchAttendance(batchId),
-        listKey: 'attendance',
-        errorMessage: 'Unable to load batch attendance',
-      );
-    } catch (_) {
-      return [];
-    }
+    return _apiClient.getAllPages(
+      ApiEndpoints.batchAttendance(batchId),
+      listKey: 'attendance',
+      errorMessage: 'Unable to load batch attendance',
+    );
   }
 
   /// Get student attendance list

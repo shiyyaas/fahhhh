@@ -17,7 +17,7 @@ department where those relationships are available in the database.
 | Batch access | Restricted to own batch | Restricted to assigned departments | Not implemented | Restricted to own department | Not implemented |
 | Dashboard access | Restricted to self | Restricted to self | Not implemented | Restricted to own department | Not implemented |
 | Reports | Restricted to self | Not implemented | Not implemented | Restricted to own department | Not implemented |
-| Timetable | Restricted to own batch | Restricted to own schedule | Not implemented | Restricted to own department | Not implemented |
+| Timetable | Restricted to own batch | Own schedule and batches where the teacher has roster access | Not implemented | Restricted to own department | Not implemented |
 | Leave | Apply/read own requests | Apply/read own requests | Not implemented | Read/approve/reject own department | Not implemented |
 | Notifications | Read/mark own | Read/mark own | Not implemented | Create for own department; read/mark own | Not implemented |
 | Attendance issue management | Not implemented | Not implemented | Not implemented | Not implemented | Not implemented |

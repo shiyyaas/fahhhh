@@ -14,6 +14,7 @@ import 'package:fahhhh/features/department/widgets/class_list_tile.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../department/providers/department_provider.dart';
+import '../../timetable/providers/timetable_provider.dart';
 
 /// "Choose the class" screen: lists the classes a subject is taught in.
 /// Shown when a subject is assigned to more than one class. Tapping a class
@@ -48,8 +49,21 @@ class _SubjectClassListsScreenState
   @override
   Widget build(BuildContext context) {
     final rawClasses = ref.watch(departmentClassesProvider).valueOrNull ?? [];
+    final timetable = ref.watch(currentUserTimetableProvider);
+    final subjectSlots = (timetable.valueOrNull ?? []).where((slot) {
+      final subjectId = widget.subjectId;
+      if (subjectId != null && subjectId.isNotEmpty && slot.subjectId != null) {
+        return slot.subjectId == subjectId;
+      }
+      return slot.subjectName.trim().toLowerCase() ==
+          widget.subjectName.trim().toLowerCase();
+    });
     final query = _query.trim().toLowerCase();
     final classes = rawClasses
+        .where((batch) => subjectSlots.any((slot) {
+          if (batch.id != null && slot.batchId != null) return batch.id == slot.batchId;
+          return batch.name.trim().toLowerCase() == slot.classId.trim().toLowerCase();
+        }))
         .where(
           (c) =>
               query.isEmpty ||
@@ -115,17 +129,31 @@ class _SubjectClassListsScreenState
                 ),
               ),
               const SizedBox(height: 6),
+              if (timetable.isLoading && !timetable.hasValue)
+                const Center(child: CircularProgressIndicator())
+              else if (timetable.hasError && !timetable.hasValue)
+                Center(
+                  child: TextButton(
+                    onPressed: () => ref.invalidate(currentUserTimetableProvider),
+                    child: const Text('Unable to load scheduled classes. Retry'),
+                  ),
+                )
+              else if (classes.isEmpty)
+                const Center(child: Text('No matching classes.')),
               for (final classData in classes)
                 ClassListTile(
                   data: classData,
                   onTap: () {
                     final batchId = classData.id;
-                    if (!context.mounted || batchId == null) return;
+                    if (!context.mounted) return;
                     context.push(
-                      '/subject-details/${Uri.encodeComponent(widget.subjectName)}/'
-                      '${Uri.encodeComponent(classData.name)}'
-                      '?batchId=${Uri.encodeComponent(batchId)}'
-                      '&id=${Uri.encodeComponent(widget.subjectId ?? "")}',
+                      Uri(
+                        pathSegments: ['', 'subject-details', widget.subjectName, classData.name],
+                        queryParameters: {
+                          if (batchId != null) 'batchId': batchId,
+                          if (widget.subjectId != null) 'id': widget.subjectId!,
+                        },
+                      ).toString(),
                     );
                   },
                 ),

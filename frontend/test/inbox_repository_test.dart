@@ -1,3 +1,4 @@
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fahhhh/features/inbox/models/inbox_message.dart';
 import 'package:fahhhh/features/inbox/repositories/inbox_repository.dart';
@@ -15,6 +16,7 @@ Map<String, dynamic> _leave(String id, String applicantType, String status) => {
 };
 
 void main() {
+  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
   test(
     'teacher applications waiting on the HOD are not labelled recommended',
     () async {

@@ -57,13 +57,13 @@ class CurrentUser {
   });
 
   /// Returns the role-linked profile ID (Student._id or Teacher._id) when
-  /// available, falling back to User._id for HOD or mock sessions.
+  /// available, falling back to User._id for HOD accounts.
   String? get effectiveProfileId {
     if (role == UserRole.student) {
-      return studentId ?? profileId ?? id;
+      return studentId ?? profileId;
     }
     if (role == UserRole.teacher) {
-      return teacherId ?? profileId ?? id;
+      return teacherId ?? profileId ?? (isHOD ? id : null);
     }
     return profileId ?? id;
   }

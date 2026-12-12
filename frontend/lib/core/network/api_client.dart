@@ -5,7 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'api_endpoints.dart';
-import '../../features/auth/providers/auth_provider.dart';
+import 'session_providers.dart';
 
 class ApiClient {
   final Dio dio;
@@ -46,7 +46,17 @@ class ApiClient {
           };
           if (!publicPaths.contains(options.path)) {
             try {
-              final token = await _withSessionToken(_readSessionToken);
+              final token = await _withSessionToken(() async {
+                final token = await _readSessionToken();
+                if (token == null && _prefs?.getBool('auth_session_active') == true) {
+                  try {
+                    await _clearSession();
+                  } finally {
+                    _onUnauthorized?.call();
+                  }
+                }
+                return token;
+              });
               if (token != null) {
                 options.headers['Authorization'] = 'Bearer $token';
               }
@@ -258,10 +268,7 @@ class ApiClient {
 }
 
 final apiClientProvider = Provider<ApiClient>((ref) {
-  void onUnauthorized() {
-    ref.read(authNotifierProvider.notifier).handleSessionExpired();
-  }
-
+  final onUnauthorized = ref.watch(onUnauthorizedProvider);
   try {
     final prefs = ref.watch(sharedPreferencesProvider);
     return ApiClient(prefs: prefs, onUnauthorized: onUnauthorized);

@@ -1,3 +1,5 @@
+import '../../auth/providers/auth_provider.dart';
+import '../widgets/roster_error_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -44,14 +46,31 @@ class _StudentSettingsScreenState extends ConsumerState<StudentSettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final studentsAsync = ref.watch(departmentStudentsProvider(null));
+    final user = ref.watch(authProvider).user;
+    final canManage = user?.isHOD ?? false;
+    final assignedBatch = user?.assignedClassId;
+    final rosterProvider = departmentStudentsProvider(canManage ? null : assignedBatch);
+    final studentsAsync = !canManage && (assignedBatch == null || assignedBatch.isEmpty)
+        ? null
+        : ref.watch(rosterProvider);
     final backHeader = AppBackHeader(
       title: 'Student Settings',
       subtitle: 'Manage student details here',
       onBack: () => context.pop(),
     );
+    if (studentsAsync == null) {
+      return Scaffold(
+        body: AppScreenScaffold(
+          child: Column(children: [
+            const SizedBox(height: 18),
+            backHeader,
+            const Expanded(child: Center(child: Text('No class is assigned to your account.'))),
+          ]),
+        ),
+      );
+    }
     final loading = studentsAsync.isLoading && !studentsAsync.hasValue;
-    if (loading || studentsAsync.hasError) {
+    if (!studentsAsync.hasValue && (loading || studentsAsync.hasError)) {
       return Scaffold(
         body: AppScreenScaffold(
           child: Column(
@@ -59,35 +78,19 @@ class _StudentSettingsScreenState extends ConsumerState<StudentSettingsScreen> {
               const SizedBox(height: 18),
               backHeader,
               Expanded(
-                child: Center(
-                  child: loading
-                      ? const CircularProgressIndicator()
-                      : Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                'Unable to load students: ${studentsAsync.error}',
-                                textAlign: TextAlign.center,
-                              ),
-                              TextButton(
-                                onPressed: () => ref.invalidate(
-                                  departmentStudentsProvider(null),
-                                ),
-                                child: const Text('Retry'),
-                              ),
-                            ],
-                          ),
-                        ),
-                ),
+                child: loading
+                    ? const Center(child: CircularProgressIndicator())
+                    : RosterErrorView(
+                        message: 'Unable to load students.',
+                        onRetry: () => ref.invalidate(rosterProvider),
+                      ),
               ),
             ],
           ),
         ),
       );
     }
-    final allStudents = studentsAsync.value ?? [];
+    final allStudents = studentsAsync.valueOrNull ?? [];
 
     final query = _query.trim().toLowerCase();
     final students = allStudents
@@ -133,6 +136,7 @@ class _StudentSettingsScreenState extends ConsumerState<StudentSettingsScreen> {
                 ],
               ),
             ),
+            if (canManage) ...[
             const SizedBox(height: 14),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 22),
@@ -217,6 +221,7 @@ class _StudentSettingsScreenState extends ConsumerState<StudentSettingsScreen> {
               ),
             ),
             const SizedBox(height: 6),
+            ],
             Expanded(
               child: ListView.builder(
                 padding: const EdgeInsets.only(bottom: 32),
@@ -227,7 +232,7 @@ class _StudentSettingsScreenState extends ConsumerState<StudentSettingsScreen> {
                   return StudentListTile(
                     student: student,
                     isSelected: isSelected,
-                    onLongPress: () => _toggleSelection(index),
+                    onLongPress: canManage ? () => _toggleSelection(index) : null,
                     onTap: () {
                       if (_selectedIndices.isNotEmpty) {
                         _toggleSelection(index);

@@ -141,6 +141,14 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     }
   }
 
+  void _showMessage(String message, {bool isError = false}) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(message),
+      backgroundColor: isError ? AppColors.danger : AppColors.primary,
+      duration: const Duration(seconds: 3),
+    ));
+  }
+
   Future<void> _handleAccept(InboxMessage message) async {
     final authUser = ref.read(authProvider).user;
     final profileId = authUser?.id ?? authUser?.effectiveProfileId ?? '';
@@ -158,36 +166,18 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
       }
       if (!mounted) return;
       if (!ok) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Failed to update leave request.'),
-            backgroundColor: Color(0xFFEB2E2E),
-            duration: Duration(seconds: 3),
-          ),
-        );
+        _showMessage('Failed to update leave request.', isError: true);
         return;
       }
       ref.invalidate(pendingLeavesProvider);
       if (profileId.isNotEmpty) {
         ref.invalidate(userNotificationsProvider(profileId));
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(successText),
-          backgroundColor: AppColors.primary,
-          duration: const Duration(seconds: 3),
-        ),
-      );
+      _showMessage(successText);
       return;
     }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Swap requests cannot be accepted from the app yet.'),
-        backgroundColor: AppColors.danger,
-        duration: Duration(seconds: 3),
-      ),
-    );
+    _showMessage('Swap requests cannot be accepted from the app yet.', isError: true);
   }
 
   Future<void> _handleReject(InboxMessage message) async {
@@ -200,37 +190,19 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
           .rejectLeave(message.id);
       if (!mounted) return;
       if (!ok) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Failed to reject leave request.'),
-            backgroundColor: Color(0xFFEB2E2E),
-            duration: Duration(seconds: 3),
-          ),
-        );
+        _showMessage('Failed to reject leave request.', isError: true);
         return;
       }
       ref.invalidate(pendingLeavesProvider);
       if (profileId.isNotEmpty) {
         ref.invalidate(userNotificationsProvider(profileId));
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Leave request rejected.'),
-          backgroundColor: Color(0xFFEB2E2E),
-          duration: Duration(seconds: 3),
-        ),
-      );
+      _showMessage('Leave request rejected.', isError: true);
       return;
     }
 
     const text = 'Only leave requests can be rejected from the app right now.';
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(text),
-        backgroundColor: const Color(0xFFEB2E2E),
-        duration: const Duration(seconds: 3),
-      ),
-    );
+    _showMessage(text, isError: true);
   }
 
   void _handleReview(InboxMessage message) {
@@ -239,13 +211,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     });
 
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Attendance issue marked for review.'),
-        backgroundColor: AppColors.primary,
-        duration: Duration(seconds: 3),
-      ),
-    );
+    _showMessage('Attendance issue marked for review.');
   }
 
   Future<void> _showApplyLeaveDialog() async {
@@ -355,14 +321,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                       : () async {
                           final reason = reasonController.text.trim();
                           if (reason.isEmpty) {
-                            ScaffoldMessenger.of(this.context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'Please enter a reason for leave.',
-                                ),
-                                backgroundColor: Color(0xFFEB2E2E),
-                              ),
-                            );
+                            _showMessage('Please enter a reason for leave.', isError: true);
                             return;
                           }
                           setDialogState(() => isSubmitting = true);
@@ -380,8 +339,8 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                             }
                             final authUser = ref.read(authProvider).user;
                             final profileId =
-                                authUser?.effectiveProfileId ??
                                 authUser?.id ??
+                                authUser?.effectiveProfileId ??
                                 '';
                             ref.invalidate(pendingLeavesProvider);
                             if (profileId.isNotEmpty) {
@@ -389,28 +348,14 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                                 userNotificationsProvider(profileId),
                               );
                             }
-                            ScaffoldMessenger.of(this.context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  result.message ??
-                                      'Leave applied successfully.',
-                                ),
-                                backgroundColor: AppColors.primary,
-                              ),
-                            );
+                            _showMessage(result.message ??
+                                      'Leave applied successfully.');
                           } else {
                             if (dialogContext.mounted) {
                               setDialogState(() => isSubmitting = false);
                             }
-                            ScaffoldMessenger.of(this.context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  result.message ??
-                                      'Failed to apply for leave.',
-                                ),
-                                backgroundColor: const Color(0xFFEB2E2E),
-                              ),
-                            );
+                            _showMessage(result.message ??
+                                      'Failed to apply for leave.', isError: true);
                           }
                         },
                   child: isSubmitting

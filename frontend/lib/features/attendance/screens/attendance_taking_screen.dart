@@ -447,7 +447,7 @@ class _AttendanceTakingScreenState extends ConsumerState<AttendanceTakingScreen>
 
                         // Student list view
                         Expanded(
-                          child: studentsAsync.isLoading || recordedAsync.isLoading
+                          child: studentsAsync.isLoading || (recordedAsync.isLoading && !recordedAsync.hasValue)
                               ? const Center(child: CircularProgressIndicator())
                               : recordedAsync.hasError
                                   ? Center(

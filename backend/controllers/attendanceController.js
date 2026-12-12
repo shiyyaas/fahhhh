@@ -528,15 +528,7 @@ exports.getSubjectAttendance = async (req, res) => {
         return res.status(400).json({ success: false, message: "Invalid batch ID" });
       }
       query.batch = batchId;
-      if (req.user.role === "HOD") {
-        const [user, batch] = await Promise.all([
-          User.findById(req.user.userId).select("role department"),
-          Batch.findById(batchId).select("department"),
-        ]);
-        if (!user || user.role !== "HOD" || !user.department || batch?.department !== user.department) {
-          return res.status(403).json({ success: false, message: "Forbidden" });
-        }
-      }
+
     }
     if (date !== undefined) {
       if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
@@ -552,7 +544,18 @@ exports.getSubjectAttendance = async (req, res) => {
       query.date = { $gte: start, $lt: end };
     }
 
-    if (req.user.role === "TEACHER") {
+    if (req.user.role === "HOD") {
+      const user = await User.findById(req.user.userId).select("role department");
+      if (!user || user.role !== "HOD" || !user.department) {
+        return res.status(403).json({ success: false, message: "Forbidden" });
+      }
+      const batches = await Batch.find({ department: user.department }).select("_id");
+      const ids = batches.map((batch) => batch._id);
+      if (batchId && !ids.some((id) => String(id) === batchId)) {
+        return res.status(403).json({ success: false, message: "Forbidden" });
+      }
+      query.batch = batchId ?? { $in: ids };
+    } else if (req.user.role === "TEACHER") {
       const teacher = await findTeacherProfile(req);
       if (!teacher) {
         return res.status(403).json({ success: false, message: "Forbidden" });

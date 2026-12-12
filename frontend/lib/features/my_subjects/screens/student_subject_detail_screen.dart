@@ -307,6 +307,13 @@ class _StudentSubjectDetailScreenState
                   padding: EdgeInsets.only(top: 32),
                   child: Center(child: CircularProgressIndicator()),
                 )
+              else if (historyAsync.hasError)
+                Center(
+                  child: TextButton(
+                    onPressed: () => ref.invalidate(studentAttendanceHistoryProvider(studentId)),
+                    child: const Text('Unable to load attendance. Retry'),
+                  ),
+                )
               else if (records.isEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 32),

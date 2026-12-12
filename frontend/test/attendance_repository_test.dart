@@ -1,3 +1,4 @@
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fahhhh/features/attendance/repositories/attendance_repository.dart';
@@ -17,6 +18,7 @@ Map<String, dynamic> _attendancePage(RequestOptions request) {
 }
 
 void main() {
+  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
   const allIds = [
     'record-1-a',
     'record-1-b',
@@ -46,12 +48,12 @@ void main() {
     ]);
   });
 
-  test('a failed attendance request still yields an empty list', () async {
+  test('a failed batch attendance request surfaces an error', () async {
     final adapter = FakeDioAdapter(
       (_) => {'success': false, 'message': 'Forbidden'},
     );
     final repository = AttendanceRepository(apiClient: apiClientWith(adapter));
 
-    expect(await repository.getBatchAttendance('batch-1'), isEmpty);
+    await expectLater(repository.getBatchAttendance('batch-1'), throwsException);
   });
 }

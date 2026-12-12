@@ -21,7 +21,7 @@ functionality. Unless otherwise stated, JSON requests use
   fails startup. Login roles are `HOD`, `TEACHER`, and `STUDENT`.
 - Authentication routes share a ceiling of 100 requests per IP per 15 minutes
   per server process. Requests with an email also have a 10-request limit per
-  IP and normalized email, with backoff starting on the fifth attempt.
+  IP and normalized email, with backoff after the fifth attempt.
   Token-only password reset requests use the IP ceiling.
 - Browser CORS origins are restricted to exact origins in the comma-separated
   `CORS_ORIGINS` environment variable. Requests without an `Origin` header are
@@ -49,7 +49,7 @@ All paths below are under `/api/students`.
 | Method and path | Auth / roles | Inputs and behavior | Success / errors |
 |---|---|---|---|
 | `POST /` | JWT; HOD; own department | JSON body: `studentName`, `registerNo`, `email`, `phoneNo`, `apaarId`, optional legacy `aadhaarNo`, `batchId`. Batch must belong to HOD department. A cryptographically random temporary password is generated; Aadhaar is not persisted. | 201 `{success:true,message,tempPassword,student}`; duplicate account rejected; 403 other department; 404 batch missing; 500 generic failure. Password hash, Aadhaar, and APAAR ID are removed from the returned student. |
-| `GET /` | JWT; HOD; own department | Own-department students, sorted newest first. Include `page` or `limit` to paginate. | 200 `{success:true,students}`; password/Aadhaar/APAAR excluded; 403 when department cannot be resolved; 500 generic failure. |
+| `GET /` | JWT; HOD; own department | Own-department students, sorted newest first. Include `page` or `limit` to paginate. | 200 `{success:true,students,page,total,totalPages}` plus `limit` for paginated requests; password/Aadhaar/APAAR excluded; 403 when department cannot be resolved; 500 generic failure. |
 | `GET /:id` | JWT; HOD in same department or STUDENT self | Student ObjectId. HOD scope and student email-to-profile ownership are checked. | 200 `{success:true,student}` with batch populated; password/Aadhaar/APAAR excluded; 400 invalid ID; 403 out of scope; 404 missing; 500 generic failure. |
 | `PUT /:id` | JWT; HOD; own department | Only `studentName`, `registerNo`, `email`, `phoneNo`, `batchId` can be updated. Batch changes must remain in HOD department; matching User fields are synchronized. | 200 `{success:true,student}` with sensitive fields removed; 400/403/404/500 as applicable. |
 | `DELETE /:id` | JWT; HOD; own department | Permanently deletes the Student, matching User, attendance, leave requests, and student-profile notifications. | 200 `{success:true,message}`; 400 invalid ID; 403 out of scope; 404 or 500 as applicable. |
@@ -79,7 +79,7 @@ batch returns 409 when that teacher already leads another active batch.
 | Method and path | Auth / roles | Inputs and behavior | Success / errors |
 |---|---|---|---|
 | `POST /` | JWT; HOD; own department | Body: `batchName`, `department`, `startYear`, `endYear`. Department must equal HOD department. | 201 `{success:true,batch}`; 403 out of scope; 400 duplicate/validation; 500 generic failure. |
-| `GET /` | JWT; HOD, TEACHER, STUDENT; department-scoped | No query parameters. Descending `startYear`; student sees own batch only, and the batch must exist in the student's profile department. | 200 `{success:true,batches}`; 403 if profile/department/batch association cannot be resolved; 500 generic failure. |
+| `GET /` | JWT; HOD, TEACHER, STUDENT; department-scoped | Paginated, descending `startYear`; student sees own batch only, and the batch must exist in the student's profile department. | 200 `{success:true,batches}`; 403 if profile/department/batch association cannot be resolved; 500 generic failure. |
 | `PUT /:id/promote` | JWT; HOD; same department | Increments `currentSemester`; promotion is refused when it is at least 6. | 200 `{success:true,message,batch}`; 400 completed; 403/404/500 as applicable. |
 
 ## Departments
@@ -111,7 +111,7 @@ department.
 | Method and path | Auth / roles | Inputs and behavior | Success / errors |
 |---|---|---|---|
 | `POST /` | JWT; HOD; own department | Body: `subjectName`, `subjectCode`, `departments`, `teachers`, `semester`, `credits`. Department and teacher assignments must be within caller department. 201 `{success:true,message,subject}`; 400/403/500 as applicable. |
-| `GET /` | JWT; HOD, TEACHER, STUDENT; scoped | No query parameters; sorted newest first. Teachers receive only assigned subjects within their departments. Teacher population contains only `teacherName`, `avatar`. 200 `{success:true,subjects}`; 403 unresolved association; 500 generic failure. |
+| `GET /` | JWT; HOD, TEACHER, STUDENT; scoped | Paginated, sorted newest first. Teachers receive only assigned subjects within their departments. Teacher population contains only `teacherName`, `avatar`. 200 `{success:true,subjects}`; 403 unresolved association; 500 generic failure. |
 | `GET /:id` | JWT; HOD, TEACHER, STUDENT; scoped | Subject ObjectId; teachers must be assigned that subject and its department. Safe teacher population. 200 `{success:true,subject}`; 400 invalid ID; 403 unresolved association; 404 missing or out of scope; 500 generic failure. |
 | `PUT /:id` | JWT; HOD; same department | Only `subjectName`, `subjectCode`, `departments`, `teachers`, `semester`, and `credits` can be updated; assignments remain within caller department. 200 `{success:true,message,subject}`; 400/403/404/500 as applicable. |
 | `DELETE /:id` | JWT; HOD; same department | No attendance/timetable cleanup is implemented. 200 `{success:true,message}`; 400/403/404/500 as applicable. |
@@ -145,8 +145,8 @@ JSON; protected routes require a Bearer token.
 }
 ```
 
-Attendance routes do not implement bulk marking, date-range filtering, or
-pagination. See [ATTENDANCE_DOCUMENTATION.md](./ATTENDANCE_DOCUMENTATION.md)
+Student, batch, and subject attendance lists and the defaulter list are
+paginated. Requests without paging parameters return at most 20 records. See [ATTENDANCE_DOCUMENTATION.md](./ATTENDANCE_DOCUMENTATION.md)
 for calculation and identity rules.
 
 ## Dashboard

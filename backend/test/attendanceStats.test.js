@@ -45,3 +45,21 @@ test("models without aggregate fall back to per-student reads", async () => {
   );
   assert.equal(stats["student-2"].totalClasses, 0);
 });
+
+test("aggregated counts include empty students and use ObjectIds", async () => {
+  const first = "660000000000000000000021";
+  const empty = "660000000000000000000022";
+  const Attendance = {
+    async aggregate(pipeline) {
+      const ids = pipeline[0].$match.student.$in;
+      assert.equal(ids[0].constructor.name, "ObjectId");
+      assert.equal(String(ids[1]), empty);
+      return [{ _id: ids[0], totalClasses: 2, presentClasses: 1, lateClasses: 1 }];
+    },
+  };
+  const stats = await computeAttendanceStats(Attendance, [first, empty]);
+  assert.equal(stats[first].totalClasses, 2);
+  assert.equal(stats[first].lateClasses, 1);
+  assert.equal(stats[empty].totalClasses, 0);
+  assert.equal(stats[empty].presentClasses, 0);
+});

@@ -8,7 +8,7 @@ const Leave = require("../models/Leave");
 const Notification = require("../models/Notification");
 const crypto = require("crypto");
 const { runInTransaction, runCleanupWrites } = require("../utils/runTransaction");
-const { paginateQuery } = require("../utils/pagination");
+const { hasPaginationParams, paginateQuery } = require("../utils/pagination");
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -125,7 +125,14 @@ exports.createStudent = async (req, res) => {
             try {
                 await User.create(userData);
             } catch (userError) {
-                await Student.findByIdAndDelete(createdStudent._id).catch(() => {});
+                try {
+                    await Student.findByIdAndDelete(createdStudent._id);
+                } catch (rollbackError) {
+                    console.error("Student creation rollback failed", {
+                        studentId: String(createdStudent._id),
+                        error: rollbackError.code ?? rollbackError.name
+                    });
+                }
                 throw userError;
             }
             return createdStudent;
@@ -189,7 +196,7 @@ exports.getStudents = async (req, res) => {
         return res.status(200).json({
             success: true,
             page: pagination.page,
-            limit: pagination.limit,
+            ...(hasPaginationParams(req.query) ? { limit: pagination.limit } : {}),
             total: pagination.total,
             totalPages: pagination.totalPages,
             students

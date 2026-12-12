@@ -1,3 +1,4 @@
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -46,6 +47,7 @@ class _SuccessfulAuthRepository implements AuthRepository {
 }
 
 void main() {
+  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
   test(
     'a profile response after logout does not restore the session',
     () async {

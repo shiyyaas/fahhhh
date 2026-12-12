@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -49,10 +50,12 @@ class _AddSubjectDialogState extends ConsumerState<AddSubjectDialog> {
         );
         if (!mounted) return;
         ref.invalidate(departmentSubjectsProvider);
-      } catch (_) {
+      } catch (error) {
         if (!mounted) return;
+        final data = error is DioException ? error.response?.data : null;
+        final message = data is Map ? data['message'] : null;
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Unable to create subject.')),
+          SnackBar(content: Text(message?.toString() ?? 'Unable to create subject.')),
         );
         return;
       }

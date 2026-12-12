@@ -79,6 +79,8 @@ class InboxMessage {
     InboxMessageStatus? status,
     String? acceptLabel,
     bool? showRejectAction,
+    bool? showAcceptAction,
+    String? leaveId,
   }) {
     return InboxMessage(
       id: id ?? this.id,
@@ -90,8 +92,8 @@ class InboxMessage {
       status: status ?? this.status,
       acceptLabel: acceptLabel ?? this.acceptLabel,
       showRejectAction: showRejectAction ?? this.showRejectAction,
-      showAcceptAction: showAcceptAction,
-      leaveId: leaveId,
+      showAcceptAction: showAcceptAction ?? this.showAcceptAction,
+      leaveId: leaveId ?? this.leaveId,
     );
   }
 }
