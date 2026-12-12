@@ -45,24 +45,29 @@ async function runInTransaction(fn) {
 async function runCleanupWrites(session, tasks) {
   if (session) {
     for (const task of tasks) {
-      await task();
+      try {
+        await task();
+      } catch (error) {
+        logCleanupErrors([error]);
+        throw error;
+      }
     }
     return;
   }
 
   const results = await Promise.allSettled(tasks.map(async (task) => task()));
   const failures = results.filter((result) => result.status === "rejected");
-  if (failures.length > 1) {
-    const errors = failures.map(({ reason }) => reason);
-    console.error("Multiple cleanup writes failed", errors.map((error) => ({
-      name: error?.name,
-      code: error?.code,
-    })));
-    throw new AggregateError(errors, "Multiple cleanup writes failed");
-  }
-  if (failures.length === 1) {
-    throw failures[0].reason;
-  }
+  const errors = failures.map(({ reason }) => reason);
+  if (errors.length > 0) logCleanupErrors(errors);
+  if (errors.length > 1) throw new AggregateError(errors, "Multiple cleanup writes failed");
+  if (errors.length === 1) throw errors[0];
+}
+
+function logCleanupErrors(errors) {
+  console.error("Cleanup writes failed", errors.map((error) => ({
+    name: error?.name,
+    code: error?.code,
+  })));
 }
 
 module.exports = { runInTransaction, runCleanupWrites };

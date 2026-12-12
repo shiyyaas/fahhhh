@@ -103,8 +103,10 @@ Other useful endpoints:
 - `GET /api/attendance/subject/:id` and `/api/attendance/batch/:id` — records
   with populated fields.
 
-There is no bulk-mark endpoint and no pagination/date-filter query on these
-attendance endpoints.
+Student, subject, batch, and defaulter lists accept `page` and `limit`.
+Follow `totalPages` to load all records. Subject attendance also accepts
+`batchId` and an exact `date` in `YYYY-MM-DD` format. Marking uses one request
+per attendance record.
 Administrative writes require HOD authorization and are department-scoped.
 Student and teacher profiles are resolved from authenticated User email; do not
 assume User and profile IDs are interchangeable.

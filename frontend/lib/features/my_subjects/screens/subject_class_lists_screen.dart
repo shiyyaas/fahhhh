@@ -61,7 +61,9 @@ class _SubjectClassListsScreenState
     final query = _query.trim().toLowerCase();
     final classes = rawClasses
         .where((batch) => subjectSlots.any((slot) {
-          if (batch.id != null && slot.batchId != null) return batch.id == slot.batchId;
+          if (batch.id?.isNotEmpty == true && slot.batchId?.isNotEmpty == true) {
+            return batch.id == slot.batchId;
+          }
           return batch.name.trim().toLowerCase() == slot.classId.trim().toLowerCase();
         }))
         .where(

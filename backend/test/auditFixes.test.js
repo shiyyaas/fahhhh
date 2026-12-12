@@ -1539,3 +1539,38 @@ test("batch-scoped subject PDF counts attendance only for the requested batch", 
   assert.equal(filters.length, 4);
   assert.ok(filters.every((filter) => filter.subject === ids.subject && filter.batch === ids.batch));
 });
+
+test("standalone cleanup retains both failures and keeps the parent", async (t) => {
+  const { runCleanupWrites } = require("../utils/runTransaction");
+  const attendanceError = new Error("Attendance cleanup failed");
+  const leaveError = new Error("Leave cleanup failed");
+  t.mock.method(console, "error", () => {});
+  const reject = (error) => async () => { throw error; };
+  await assert.rejects(
+    runCleanupWrites(null, [reject(attendanceError), reject(leaveError)]),
+    (error) => {
+      assert.ok(error instanceof AggregateError);
+      assert.deepEqual(error.errors, [attendanceError, leaveError]);
+      return true;
+    }
+  );
+
+  t.mock.method(mocks["../models/Attendance"], "deleteMany", reject(attendanceError));
+  t.mock.method(mocks["../models/Leave"], "deleteMany", reject(leaveError));
+  const response = makeRes();
+  await studentController.deleteStudent({ params: { id: ids.student } }, response);
+  assert.equal(response.statusCode, 500);
+  assert.ok(students.some((student) => student._id === ids.student));
+});
+
+test("self-service student profile rolls back if the linked document is missing", async (t) => {
+  t.mock.method(mocks["../models/Student"], "findOneAndUpdate", async () => null);
+  const oldName = users.find((user) => user._id === ids.studentUser).name;
+  const response = makeRes();
+  await authController.updateProfile({
+    user: { userId: ids.studentUser, role: "STUDENT" },
+    body: { name: "Name with no linked profile" },
+  }, response);
+  assert.equal(response.statusCode, 409);
+  assert.equal(users.find((user) => user._id === ids.studentUser).name, oldName);
+});

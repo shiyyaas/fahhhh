@@ -5,4 +5,8 @@ final sharedPreferencesProvider = Provider<SharedPreferences>((ref) {
   throw UnimplementedError('SharedPreferences must be provided at startup.');
 });
 
-final onUnauthorizedProvider = Provider<void Function()?>((ref) => null);
+final onUnauthorizedProvider = Provider<void Function()>((ref) {
+  throw UnimplementedError(
+    'The session-expired handler must be provided at startup.',
+  );
+});

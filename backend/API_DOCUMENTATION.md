@@ -128,10 +128,10 @@ JSON; protected routes require a Bearer token.
 | `PUT /update/:id` | JWT; TEACHER | Path `id`: attendance ObjectId. Body may provide `student`, `subject`, `batch`, `date`, `status`; teacher cannot be changed by request. Record's stored teacher must match authenticated profile; target links are reauthorized. 200 `{success:true,attendance}`; 400 invalid status/date; 403 unauthorized; 404 missing record/reference or malformed ObjectId; 409 same-day collision; 500 internal error. |
 | `DELETE /delete/:id` | JWT; TEACHER | Attendance ObjectId; record must be attributed to authenticated teacher and its target is reauthorized. 200 `{success:true,message}`; 403 unauthorized; 404 missing; 500 internal error. |
 | `GET /student/:id` | JWT; HOD in same department or STUDENT self | Student ObjectId. Student callers are resolved by User email and may access only their own ID. 200 `{success:true,attendance}`; each record populates safe allowlisted fields. 400/403/404/500 as applicable. |
-| `GET /batch/:id` | JWT; HOD; same department | Batch ObjectId. Returns attendance records with safe allowlisted populations. 400/403/404/500 as applicable. |
+| `GET /batch/:id` | JWT; HOD; same department | Batch ObjectId. Accepts `page` and `limit`. Returns `{success:true,attendance,page,limit,total,totalPages}` with safe allowlisted populations. 400/403/404/500 as applicable. |
 | `GET /subject/:id` | JWT; HOD in same department or assigned TEACHER | Subject ObjectId. Teacher is resolved by User email, must be assigned the subject and share department association with returned batches. Optional `batchId` (ObjectId) and `date` (`YYYY-MM-DD`, attendance server time zone) narrow the paginated, populated records within the caller’s scope. 400/403/404/500. |
 | `GET /percentage/:studentId` | JWT; HOD in same department or STUDENT self | Student ObjectId; student callers may request only their own profile. 200 `{success:true,totalClasses,presentClasses,lateClasses,absentClasses,latePolicy,attendancePercentage}`. 400/403/404/500. |
-| `GET /defaulters` | JWT; HOD; own department | No query parameters. Returns same-department students below 75%; calculations use `LATE_AS`. 200 `{success:true,totalDefaulters,defaulters:[{studentId,studentName,registerNo,attendancePercentage}]}`. Zero-record students are included at 0%. |
+| `GET /defaulters` | JWT; HOD; own department | Accepts `page` and `limit`. Returns same-department students below 75%; calculations use `LATE_AS`. 200 `{success:true,page,limit,total,totalPages,totalDefaulters,defaulters:[{studentId,studentName,registerNo,attendancePercentage}]}`. Zero-record students are included at 0%. |
 | `GET /report/student/:id` | JWT; HOD in same department or STUDENT self | Student ObjectId; student caller restricted to own ID. 200 detailed `{success,student,overall,subjects}` with policy-based two-decimal percentages. 400/403/404/500. |
 
 **Attendance request example:**
@@ -193,13 +193,13 @@ schedule. HOD collection reads are department-scoped.
 |---|---|
 | `POST /` | JWT; HOD; in-department assignments only. Requires `batch`, `subject`, `teacher`, `day`, `startTime`, `endTime`. Day Monday–Saturday; 24-hour `HH:mm`; end later; detects overlaps. 201 success; 400 validation; 403 assignment; 409 conflict; 500. |
 | `GET /` | JWT; HOD; own department. Sorted by day/time and populates batch/subject/teacher. 200 `{success:true,timetable}`. |
-| `GET /batch/:id` | JWT; HOD in the same department, STUDENT in their own batch, or TEACHER with roster scope for the batch. 200 populated entries with pagination metadata; 400/403/500. |
+| `GET /batch/:id` | JWT; HOD in the same department, STUDENT in their own batch, or TEACHER with roster scope for the batch. 200 `{success:true,timetable,page,limit,total,totalPages}` with populated entries; 400/403/500. |
 | `GET /teacher/:id` | JWT; HOD same department or TEACHER self. 200 populated entries; 400/403/500. |
 | `PATCH /:id` | JWT; HOD; existing and requested assignments must be in department. Requires complete timetable fields; checks conflicts. 200 success; 400/403/404/409/500. |
 | `DELETE /:id` | JWT; HOD; entry assignments must be in department. 200 success; 400/403/404/500. |
 
-All timetable error responses use `{success:false,message}`. There are no query
-filters or pagination.
+All timetable error responses use `{success:false,message}`. The batch list
+accepts `page` and `limit`.
 
 ## Leave
 

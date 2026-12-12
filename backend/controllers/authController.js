@@ -321,11 +321,17 @@ exports.updateProfile = async (req, res) => {
       const profileUpdates = user.role === "STUDENT" ? studentUpdates : teacherUpdates;
       try {
         if (Object.keys(profileUpdates).length > 0) {
-          await Profile.findOneAndUpdate(
+          const savedProfile = await Profile.findOneAndUpdate(
             { email: previousEmailRegex },
             { $set: profileUpdates },
             opts
           );
+          // An HOD account can exist without a linked Teacher document.
+          if (!savedProfile && user.role !== "HOD") {
+            throw Object.assign(new Error("Linked profile not found"), {
+              code: "LINKED_PROFILE_NOT_FOUND",
+            });
+          }
         }
       } catch (error) {
         if (!session) {
@@ -373,6 +379,9 @@ exports.updateProfile = async (req, res) => {
         success: false,
         message: "Invalid profile data",
       });
+    }
+    if (error?.code === "LINKED_PROFILE_NOT_FOUND") {
+      return res.status(409).json({ success: false, message: "Linked profile not found" });
     }
     console.error("Update profile request failed");
     return res.status(500).json({

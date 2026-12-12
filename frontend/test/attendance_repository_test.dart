@@ -54,6 +54,15 @@ void main() {
     );
     final repository = AttendanceRepository(apiClient: apiClientWith(adapter));
 
-    await expectLater(repository.getBatchAttendance('batch-1'), throwsException);
+    await expectLater(
+      repository.getBatchAttendance('batch-1'),
+      throwsA(
+        isA<Exception>().having(
+          (error) => error.toString(),
+          'message',
+          contains('Forbidden'),
+        ),
+      ),
+    );
   });
 }

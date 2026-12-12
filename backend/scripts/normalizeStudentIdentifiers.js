@@ -43,7 +43,10 @@ async function normalizeStudentIdentifiers() {
             result = await students.bulkWrite(batch);
         } catch (error) {
             if (error.code === 11000) {
-                const recordIds = (error.writeErrors ?? [])
+                const writeErrors = Array.isArray(error.writeErrors)
+                    ? error.writeErrors
+                    : error.writeErrors ? [error.writeErrors] : [];
+                const recordIds = writeErrors
                     .map(({ index }) => batch[index]?.updateOne.filter._id)
                     .filter(Boolean);
                 const detail = recordIds.length ? ` for student records ${recordIds.join(", ")}` : "";

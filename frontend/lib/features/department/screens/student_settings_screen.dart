@@ -55,7 +55,7 @@ class _StudentSettingsScreenState extends ConsumerState<StudentSettingsScreen> {
         : ref.watch(rosterProvider);
     final backHeader = AppBackHeader(
       title: 'Student Settings',
-      subtitle: 'Manage student details here',
+      subtitle: canManage ? 'Manage student details here' : 'View your class roster',
       onBack: () => context.pop(),
     );
     if (studentsAsync == null) {
@@ -70,9 +70,6 @@ class _StudentSettingsScreenState extends ConsumerState<StudentSettingsScreen> {
       );
     }
     final loading = studentsAsync.isLoading && !studentsAsync.hasValue;
-    if (studentsAsync.hasError) {
-      debugPrint('Student roster load failed: ${studentsAsync.error}');
-    }
     if (!studentsAsync.hasValue && (loading || studentsAsync.hasError)) {
       return Scaffold(
         body: AppScreenScaffold(
@@ -236,15 +233,17 @@ class _StudentSettingsScreenState extends ConsumerState<StudentSettingsScreen> {
                     student: student,
                     isSelected: isSelected,
                     onLongPress: canManage ? () => _toggleSelection(index) : null,
-                    onTap: () {
-                      if (_selectedIndices.isNotEmpty) {
-                        _toggleSelection(index);
-                      } else {
-                        context.push(
-                          '/student-details/${Uri.encodeComponent(student.rollNumber)}/${Uri.encodeComponent(student.name)}',
-                        );
-                      }
-                    },
+                    onTap: canManage
+                        ? () {
+                          if (_selectedIndices.isNotEmpty) {
+                            _toggleSelection(index);
+                          } else {
+                            context.push(
+                              '/student-details/${Uri.encodeComponent(student.rollNumber)}/${Uri.encodeComponent(student.name)}',
+                            );
+                          }
+                          }
+                        : null,
                   );
                 },
               ),

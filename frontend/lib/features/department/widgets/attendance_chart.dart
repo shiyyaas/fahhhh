@@ -296,7 +296,7 @@ class _AttendanceChartState extends State<AttendanceChart>
           // Chart Plot Area
           Expanded(
             child: hasNoAttendance
-                ? const Center(child: Text('No classes in this period.'))
+                ? const Center(child: Text('No attendance records for this period.'))
                 : AnimatedBuilder(
               animation: _revealAnimation,
               builder: (context, _) {
