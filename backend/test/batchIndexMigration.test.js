@@ -46,3 +46,30 @@ test("batch index migration is safe when the legacy index is absent", async () =
 
     assert.equal(droppedIndex, false);
 });
+
+
+test("class teacher uniqueness applies only to active batches with an assigned teacher", () => {
+    const Batch = require("../models/Batch");
+    const [keys, options] = Batch.schema.indexes().find(
+        ([, definition]) => definition.name === "unique_active_class_teacher"
+    );
+    assert.deepEqual(keys, { classTeacher: 1 });
+    assert.equal(options.unique, true);
+    assert.deepEqual(options.partialFilterExpression, {
+        isActive: true,
+        classTeacher: { $type: "objectId" },
+    });
+});
+
+test("batch index migration reports existing conflicting assignments", async () => {
+    const duplicate = Object.assign(new Error("duplicate key"), {
+        code: 11000,
+        keyPattern: { classTeacher: 1 },
+    });
+    const Batch = { async createIndexes() { throw duplicate; } };
+
+    await assert.rejects(migrateBatchIndexes(Batch), {
+        message: /Duplicate active class-teacher assignments/,
+        cause: duplicate,
+    });
+});

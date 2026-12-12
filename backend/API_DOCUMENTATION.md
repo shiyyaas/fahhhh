@@ -73,7 +73,8 @@ HOD's department; creation requires assignment to that department.
 
 All paths require JWT. List responses are limited to the caller's department;
 students receive only their own batch. Mutations require HOD in that batch's
-department.
+department. A teacher may lead one active batch. Creating or assigning a
+batch returns 409 when that teacher already leads another active batch.
 
 | Method and path | Auth / roles | Inputs and behavior | Success / errors |
 |---|---|---|---|

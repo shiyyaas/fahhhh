@@ -105,7 +105,12 @@ before applying the migration.
 | `classTeacher` | ObjectId | No | `null`, ref `Teacher` |
 
 Student, Attendance, and Timetable reference Batch. The optional
-`classTeacher` ObjectId references Teacher and defaults to `null`.
+`classTeacher` ObjectId references Teacher and defaults to `null`. A partial
+unique index allows each teacher to lead at most one active batch. Archived
+batches retain their historical assignment. Before upgrading an existing
+database, group active batches by non-null `classTeacher` and resolve any
+duplicates by retaining the intended assignment. Startup requires the unique
+index and fails if conflicting active assignments still exist.
 
 ### Subject (`subjects`)
 

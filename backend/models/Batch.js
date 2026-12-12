@@ -58,6 +58,14 @@ const batchSchema = new mongoose.Schema({
 });
 
 batchSchema.index({ batchName: 1, department: 1 }, { unique: true });
+batchSchema.index({ classTeacher: 1 }, {
+    name: "unique_active_class_teacher",
+    unique: true,
+    partialFilterExpression: {
+        isActive: true,
+        classTeacher: { $type: "objectId" }
+    }
+});
 
 module.exports = mongoose.model(
     "Batch",

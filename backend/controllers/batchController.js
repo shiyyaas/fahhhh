@@ -7,6 +7,11 @@ const Student = require("../models/Student");
 const { getDepartmentScope } = require("../utils/departmentScope");
 const { paginateQuery } = require("../utils/pagination");
 
+const classTeacherConflict = "Teacher is already assigned to an active class";
+const isClassTeacherConflict = (error) =>
+    error?.code === 11000 && (error.keyPattern?.classTeacher === 1 ||
+        error.message?.includes("index: unique_active_class_teacher "));
+
 const validateDepartmentTeacher = async (teacherId, departmentName) => {
     if (!mongoose.Types.ObjectId.isValid(teacherId)) {
         return { status: 400, message: "Invalid teacher ID" };
@@ -22,6 +27,11 @@ const validateDepartmentTeacher = async (teacherId, departmentName) => {
         return { status: 403, message: "Teacher does not belong to this department" };
     }
     return { teacher };
+};
+
+const hasOtherActiveClass = async (teacherId, batchId) => {
+    const assignedBatch = await Batch.findOne({ classTeacher: teacherId, isActive: true }).select("_id");
+    return assignedBatch && String(assignedBatch._id) !== String(batchId);
 };
 
 exports.createBatch = async (req, res) => {
@@ -74,6 +84,9 @@ exports.createBatch = async (req, res) => {
                 });
             }
             resolvedClassTeacher = check.teacher._id;
+            if (await hasOtherActiveClass(resolvedClassTeacher)) {
+                return res.status(409).json({ success: false, message: classTeacherConflict });
+            }
         }
 
         const batch = await Batch.create({
@@ -92,7 +105,9 @@ exports.createBatch = async (req, res) => {
         if (error && error.code === 11000) {
             return res.status(409).json({
                 success: false,
-                message: "Batch already exists in this department"
+                message: isClassTeacherConflict(error)
+                    ? classTeacherConflict
+                    : "Batch already exists in this department"
             });
         }
         if (error && error.name === "ValidationError") {
@@ -212,6 +227,10 @@ exports.assignClassTeacher = async (req, res) => {
             });
         }
 
+        if (batch.isActive && await hasOtherActiveClass(check.teacher._id, batch._id)) {
+            return res.status(409).json({ success: false, message: classTeacherConflict });
+        }
+
         batch.classTeacher = check.teacher._id;
         await batch.save();
 
@@ -221,6 +240,9 @@ exports.assignClassTeacher = async (req, res) => {
             batch
         });
     } catch (error) {
+        if (isClassTeacherConflict(error)) {
+            return res.status(409).json({ success: false, message: classTeacherConflict });
+        }
         return res.status(500).json({
             success: false,
             message: "Internal server error"

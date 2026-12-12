@@ -58,7 +58,7 @@ const batches = [
   { _id: ids.batch, batchName: "S2 BCA", department: "Computer Science", classTeacher: ids.classTeacher, isActive: true },
   { _id: ids.otherBatch, batchName: "S4 BCA", department: "Computer Science", classTeacher: ids.otherTeacher, isActive: true },
   { _id: ids.foreignBatch, batchName: "S2 Commerce", department: "Commerce", classTeacher: ids.otherDeptTeacher, isActive: true },
-  { _id: ids.unassignedBatch, batchName: "S6 BCA", department: "Computer Science", classTeacher: ids.classTeacher, isActive: true },
+  { _id: ids.unassignedBatch, batchName: "S6 BCA", department: "Computer Science", classTeacher: null, isActive: true },
 ];
 
 const departments = [
@@ -465,7 +465,31 @@ test("Task 5: full student -> class teacher -> HOD leave workflow and notificati
 });
 
 test("Task 1 (Batch Class Teacher): HOD can assign/reassign department teacher; invalid/cross-department/unauthorized rejected", async () => {
-  // 1. HOD assigns otherTeacher to batch
+  const createConflict = makeRes();
+  await batchController.createBatch({
+    user: { userId: ids.hodUser, role: "HOD" },
+    body: {
+      batchName: "New class",
+      department: "Computer Science",
+      startYear: 2026,
+      endYear: 2029,
+      classTeacher: ids.classTeacher,
+    },
+  }, createConflict);
+  assert.equal(createConflict.statusCode, 409);
+
+  const conflict = makeRes();
+  await batchController.assignClassTeacher({
+    params: { id: ids.batch },
+    user: { userId: ids.hodUser, role: "HOD" },
+    body: { teacherId: ids.otherTeacher },
+  }, conflict);
+  assert.equal(conflict.statusCode, 409);
+  assert.equal(batches.find((batch) => batch._id === ids.batch).classTeacher, ids.classTeacher);
+
+  // An archived assignment does not prevent assigning the teacher to a new class.
+  const otherBatch = batches.find((batch) => batch._id === ids.otherBatch);
+  otherBatch.isActive = false;
   const assignRes = makeRes();
   await batchController.assignClassTeacher({
     params: { id: ids.batch },
@@ -484,6 +508,7 @@ test("Task 1 (Batch Class Teacher): HOD can assign/reassign department teacher; 
   }, reassignRes);
   assert.equal(reassignRes.statusCode, 200);
   assert.equal(reassignRes.body.batch.classTeacher, ids.classTeacher);
+  otherBatch.isActive = true;
 
   // 3. Invalid teacher ID -> 400
   const invalidRes = makeRes();

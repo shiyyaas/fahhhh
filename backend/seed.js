@@ -148,12 +148,14 @@ async function seed() {
         { batchName: item.batchName, department: "Computer Science" },
         {
           ...item,
+          classTeacher: null,
           program: "BCA",
           department: "Computer Science",
           isActive: true,
         }
       );
-      if (item.classTeacher && !batch.classTeacher) {
+      if (item.classTeacher && !batch.classTeacher && batch.isActive &&
+          !await Batch.exists({ classTeacher: item.classTeacher, isActive: true })) {
         await Batch.updateOne(
           { _id: batch._id, classTeacher: null },
           { $set: { classTeacher: item.classTeacher } }
