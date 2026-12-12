@@ -157,7 +157,7 @@ class AttendanceRepository {
         if (date != null) 'date': date,
       },
     );
-    return items.map((item) => Map<String, dynamic>.from(item as Map)).toList();
+    return items.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
   }
 
   /// Local midnight, without a timezone suffix: the server normalises the

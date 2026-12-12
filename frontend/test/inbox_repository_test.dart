@@ -58,4 +58,22 @@ void main() {
 
     expect(messages.map((m) => m.id), ['leave-1', 'leave-2']);
   });
+  test('notifications are loaded from each page', () async {
+    final adapter = FakeDioAdapter((request) {
+      final page = request.queryParameters['page'];
+      return {
+        'success': true,
+        'totalPages': 2,
+        'notifications': [
+          {'_id': 'notification-$page', 'title': 'Leave Approved'},
+        ],
+      };
+    });
+    final repository = InboxRepository(apiClient: apiClientWith(adapter));
+    final notifications = await repository.getNotifications('user');
+    expect(notifications.map((item) => item.id), [
+      'notification-1',
+      'notification-2',
+    ]);
+  });
 }

@@ -1,9 +1,10 @@
+const isClassTeacherConflict = require("./classTeacherConflict");
+
 async function migrateBatchIndexes(Batch) {
     try {
         await Batch.createIndexes();
     } catch (error) {
-        if (error.code === 11000 &&
-            (error.keyPattern?.classTeacher === 1 || error.message?.includes("unique_active_class_teacher"))) {
+        if (isClassTeacherConflict(error)) {
             throw new Error(
                 "Duplicate active class-teacher assignments. Keep one active batch per teacher before starting the API.",
                 { cause: error }

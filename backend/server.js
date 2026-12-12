@@ -137,6 +137,11 @@ app.use((error, req, res, next) => {
 module.exports = app;
 
 if (require.main === module) {
+  const resetUrl = process.env.RESET_PASSWORD_URL || '';
+  if (!URL.canParse(resetUrl) || !['http:', 'https:'].includes(new URL(resetUrl).protocol)) {
+    throw new Error('RESET_PASSWORD_URL must be an absolute HTTP or HTTPS URL');
+  }
+
   const PORT = process.env.PORT || 5000;
   connectDB()
     .then(() => {

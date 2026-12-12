@@ -263,6 +263,8 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                           onPressed: () async {
                             if (_formKey.currentState!.validate()) {
                               setState(() => _isUploading = true);
+                              final messenger = ScaffoldMessenger.of(context);
+                              final pickedImage = _pickedImage;
                               var savedProfile = false;
                               try {
                                 await ref
@@ -278,15 +280,29 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                                           : null,
                                     );
                                 savedProfile = true;
-                                if (!mounted) return;
+                                if (!mounted) {
+                                  if (pickedImage != null &&
+                                      messenger.mounted) {
+                                    messenger.showSnackBar(
+                                      const SnackBar(
+                                        content: Text(
+                                          'Profile details saved. The avatar still needs to be uploaded.',
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                  return;
+                                }
                                 setState(() {
-                                  _initialEmail = ref.read(authProvider).user?.email ?? _initialEmail;
+                                  _initialEmail =
+                                      ref.read(authProvider).user?.email ??
+                                      _initialEmail;
                                   _passwordController.clear();
                                 });
-                                if (_pickedImage != null) {
+                                if (pickedImage != null) {
                                   await ref
                                       .read(authNotifierProvider.notifier)
-                                      .uploadAvatar(_pickedImage!);
+                                      .uploadAvatar(pickedImage);
                                 }
                               } catch (e) {
                                 if (!context.mounted) return;
@@ -303,6 +319,9 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                                       savedProfile
                                           ? 'Profile details saved. Unable to upload the avatar.'
                                           : message ??
+                                                (e is DioException
+                                                    ? e.message
+                                                    : null) ??
                                                 'Unable to save profile.',
                                     ),
                                   ),

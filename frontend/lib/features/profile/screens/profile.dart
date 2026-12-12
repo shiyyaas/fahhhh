@@ -53,7 +53,7 @@ class Profile extends ConsumerWidget {
         user.departmentId ?? "Department of Computer Science";
     final String email = user.email;
     final String phone = user.phone.isEmpty ? '—' : user.phone;
-    final String classText = user.assignedClassId ?? user.className ?? 'S2 BCA';
+    final String classText = user.assignedClassName ?? user.className ?? 'S2 BCA';
 
     // Fetch subjects from backend departmentSubjectsProvider
     final subjectsAsync = ref.watch(departmentSubjectsProvider);

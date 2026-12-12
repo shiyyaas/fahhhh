@@ -8,7 +8,7 @@ const Leave = require("../models/Leave");
 const Notification = require("../models/Notification");
 const crypto = require("crypto");
 const { runInTransaction, runCleanupWrites } = require("../utils/runTransaction");
-const { hasPaginationParams, paginateQuery } = require("../utils/pagination");
+const { paginateQuery } = require("../utils/pagination");
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -189,14 +189,13 @@ exports.getStudents = async (req, res) => {
                 .populate("batchId")
                 .select("-password -aadhaarEncrypted -apaarId")
                 .sort({ createdAt: -1 }),
-            req.query,
-            { optional: true }
+            req.query
         );
 
         return res.status(200).json({
             success: true,
             page: pagination.page,
-            ...(hasPaginationParams(req.query) ? { limit: pagination.limit } : {}),
+            limit: pagination.limit,
             total: pagination.total,
             totalPages: pagination.totalPages,
             students

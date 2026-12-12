@@ -256,7 +256,8 @@ class _SubjectDetailsScreenState extends ConsumerState<SubjectDetailsScreen> {
         throw Exception('Subject ID not found for ${widget.subjectName}');
       }
 
-      final bytes = await repo.getSubjectReportPdfBytes(subjectId);
+      final batchId = await repo.resolveBatchId(widget.batchId ?? widget.className);
+      final bytes = await repo.getSubjectReportPdfBytes(subjectId, batchId: batchId);
 
       if (!context.mounted) return;
       Navigator.pop(context); // pop loading

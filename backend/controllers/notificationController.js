@@ -75,8 +75,7 @@ exports.getNotifications = async (req, res) => {
             Notification,
             filter,
             (query) => query.sort({ createdAt: -1 }),
-            req.query,
-            { optional: true }
+            req.query
         );
 
         return res.status(200).json({

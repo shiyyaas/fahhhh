@@ -73,7 +73,7 @@ class TeacherProfileScreen extends ConsumerWidget {
 
     final String classText = selectedTeacher != null
         ? '—'
-        : (user!.assignedClassId ?? user.className ?? 'S2 BCA');
+        : (user!.assignedClassName ?? user.className ?? 'S2 BCA');
 
     final String subjectsText = selectedTeacher != null
         ? (selectedTeacher.subjects.isNotEmpty

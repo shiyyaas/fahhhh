@@ -42,7 +42,7 @@ class ApiEndpoints {
   // Batches
   static const String batches = '/batches';
   static String promoteBatch(String id) => '/batches/$id/promote';
-  static String assignClassTeacher(String id) => '/batches/$id/class-teacher';
+
   static String batchStudents(String id) => '/batches/$id/students';
 
   // Teachers

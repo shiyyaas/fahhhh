@@ -154,12 +154,16 @@ async function seed() {
           isActive: true,
         }
       );
-      if (item.classTeacher && !batch.classTeacher && batch.isActive &&
-          !await Batch.exists({ classTeacher: item.classTeacher, isActive: true })) {
-        await Batch.updateOne(
-          { _id: batch._id, classTeacher: null },
-          { $set: { classTeacher: item.classTeacher } }
-        );
+      if (item.classTeacher && !batch.classTeacher && batch.isActive) {
+        if (await Batch.exists({ classTeacher: item.classTeacher, isActive: true })) {
+          const teacher = teachers.find((entry) => String(entry._id) === String(item.classTeacher));
+          console.warn(`Seed skipped ${item.batchName}: ${teacher?.teacherName ?? item.classTeacher} already leads an active batch.`);
+        } else {
+          await Batch.updateOne(
+            { _id: batch._id, classTeacher: null },
+            { $set: { classTeacher: item.classTeacher } }
+          );
+        }
       }
       batches.push(batch);
     }

@@ -32,13 +32,6 @@ class _AddSubjectDialogState extends ConsumerState<AddSubjectDialog> {
       final name = _nameController.text.trim();
       final code = _codeController.text.trim();
 
-      if (name.isEmpty) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Enter a subject name.')));
-        return;
-      }
-
       try {
         final repo = ref.read(departmentRepositoryProvider);
         await repo.createSubject(
@@ -78,6 +71,9 @@ class _AddSubjectDialogState extends ConsumerState<AddSubjectDialog> {
           controller: _nameController,
           label: 'Subject Name',
           hintText: 'Enter subject name',
+          validator: (name) => name == null || name.trim().isEmpty
+              ? 'Enter a subject name.'
+              : null,
         ),
         InputField(
           controller: _teacherController,

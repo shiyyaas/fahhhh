@@ -53,7 +53,10 @@ async function computeAttendanceStats(AttendanceModelOrIds, maybeStudentIds) {
         }
       }
     }
-    return map;
+    return Object.fromEntries(studentIds.map((id, index) => [
+      String(id),
+      map[String(normalizedIds[index])],
+    ]));
   }
 
   // Fallback for model mocks that do not implement aggregate

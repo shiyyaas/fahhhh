@@ -210,21 +210,18 @@ class _StudentSubjectDetailScreenState
       final labels = <String>[];
       for (var point = 1; point <= pointCount; point++) {
         final until = daysAgo(span - 1 - (span * point / pointCount).ceil());
-        points.add(
-          _computePercentage(
-            window
-                .where((entry) => entry.date.isBefore(until))
-                .map((entry) => entry.record)
-                .toList(),
-            latePolicy,
-          ),
-        );
+        final records = window
+            .where((entry) => entry.date.isBefore(until))
+            .map((entry) => entry.record)
+            .toList();
+        if (records.isEmpty) continue;
+        points.add(_computePercentage(records, latePolicy));
         final day = DateTime(until.year, until.month, until.day - 1);
         labels.add('${day.month}/${day.day}');
       }
       chartData[filter] = points;
       chartLabels[filter] = labels;
-      averages[filter] = points.last.round();
+      if (points.isNotEmpty) averages[filter] = points.last.round();
     }
 
     final allRecords = datedRecords.map((e) => e.record).toList();
@@ -310,7 +307,9 @@ class _StudentSubjectDetailScreenState
               else if (historyAsync.hasError)
                 Center(
                   child: TextButton(
-                    onPressed: () => ref.invalidate(studentAttendanceHistoryProvider(studentId)),
+                    onPressed: () => ref.invalidate(
+                      studentAttendanceHistoryProvider(studentId),
+                    ),
                     child: const Text('Unable to load attendance. Retry'),
                   ),
                 )

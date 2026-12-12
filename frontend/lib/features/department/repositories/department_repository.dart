@@ -14,13 +14,6 @@ class DepartmentRepository {
 
   DepartmentRepository({required ApiClient apiClient}) : _apiClient = apiClient;
 
-  String _responseMessage(dynamic data, String fallback) {
-    if (data is Map && data['message'] != null) {
-      return data['message'].toString();
-    }
-    return fallback;
-  }
-
   Future<List<DepartmentClass>> getClasses() async {
     final batches = await _apiClient.getAllPages(
       ApiEndpoints.batches,
@@ -44,28 +37,20 @@ class DepartmentRepository {
   }
 
   Future<List<DepartmentStudent>> getStudents({String? batchId}) async {
-    final items = await _apiClient.getAllPages(
+    if (batchId != null && batchId.trim().isNotEmpty) {
+      return getBatchStudents(batchId);
+    }
+    final students = await _apiClient.getAllPages(
       ApiEndpoints.students,
       listKey: 'students',
       errorMessage: 'Unable to load students',
     );
-    var students = items
+    return students
         .map((item) => DepartmentStudent.fromJson(item as Map<String, dynamic>))
         .toList();
-    if (batchId != null && batchId.isNotEmpty) {
-      students = students
-          .where(
-            (student) =>
-                student.batchId == batchId ||
-                (student.batchName ?? '').toLowerCase() ==
-                    batchId.toLowerCase(),
-          )
-          .toList();
-    }
-    return students;
   }
 
-  Future<List<DepartmentStudent>> getBatchStudents(String batchIdOrName) async {
+  Future<String> resolveBatchId(String batchIdOrName) async {
     var batchId = batchIdOrName.trim();
     if (!_objectIdPattern.hasMatch(batchId)) {
       final batches = await getClasses();
@@ -78,15 +63,17 @@ class DepartmentRepository {
       batchId = matchingBatch.first.id!;
     }
 
-    final response = await _apiClient.get(ApiEndpoints.batchStudents(batchId));
-    final data = response.data;
-    if (data is! Map || data['success'] != true) {
-      throw Exception(_responseMessage(data, 'Unable to load batch students'));
-    }
-    if (data['students'] is! List) {
-      throw const FormatException('Invalid batch students response');
-    }
-    return (data['students'] as List)
+    return batchId;
+  }
+
+  Future<List<DepartmentStudent>> getBatchStudents(String batchIdOrName) async {
+    final batchId = await resolveBatchId(batchIdOrName);
+    final students = await _apiClient.getAllPages(
+      ApiEndpoints.batchStudents(batchId),
+      listKey: 'students',
+      errorMessage: 'Unable to load batch students',
+    );
+    return students
         .map((item) => DepartmentStudent.fromJson(item as Map<String, dynamic>))
         .toList();
   }
@@ -356,9 +343,13 @@ class DepartmentRepository {
     return Uint8List.fromList(response.data);
   }
 
-  Future<Uint8List> getSubjectReportPdfBytes(String subjectId) async {
+  Future<Uint8List> getSubjectReportPdfBytes(
+    String subjectId, {
+    String? batchId,
+  }) async {
     final response = await _apiClient.get(
       ApiEndpoints.subjectReportPdf(subjectId),
+      queryParameters: {if (batchId != null) 'batchId': batchId},
       options: Options(responseType: ResponseType.bytes),
     );
     return Uint8List.fromList(response.data);

@@ -70,7 +70,8 @@ final routerProvider = Provider<GoRouter>((ref) {
             !target.path.startsWith('//') &&
             !target.path.contains(r'\') &&
             target.path != '/' &&
-            target.path != '/login') {
+            target.path != '/login' &&
+            target.path != '/teacher-profile') {
           return target.toString();
         }
         return '/home';

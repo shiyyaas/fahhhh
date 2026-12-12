@@ -18,7 +18,7 @@ functionality. Unless otherwise stated, JSON requests use
 - Protected routes expect `Authorization: Bearer <JWT>`. Missing, malformed,
   invalid, and expired tokens return HTTP 401. Role middleware returns HTTP 403.
 - `JWT_SECRET` must be configured and contain at least 32 bytes or the server
-  fails startup. Login roles are `HOD`, `TEACHER`, and `STUDENT`.
+  fails startup. `RESET_PASSWORD_URL` must be an absolute HTTP or HTTPS URL. Login roles are `HOD`, `TEACHER`, and `STUDENT`.
 - Authentication routes share a ceiling of 100 requests per IP per 15 minutes
   per server process. Requests with an email also have a 10-request limit per
   IP and normalized email, with backoff after the fifth attempt.
@@ -49,7 +49,7 @@ All paths below are under `/api/students`.
 | Method and path | Auth / roles | Inputs and behavior | Success / errors |
 |---|---|---|---|
 | `POST /` | JWT; HOD; own department | JSON body: `studentName`, `registerNo`, `email`, `phoneNo`, `apaarId`, optional legacy `aadhaarNo`, `batchId`. Batch must belong to HOD department. A cryptographically random temporary password is generated; Aadhaar is not persisted. | 201 `{success:true,message,tempPassword,student}`; duplicate account rejected; 403 other department; 404 batch missing; 500 generic failure. Password hash, Aadhaar, and APAAR ID are removed from the returned student. |
-| `GET /` | JWT; HOD; own department | Own-department students, sorted newest first. Include `page` or `limit` to paginate. | 200 `{success:true,students,page,total,totalPages}` plus `limit` for paginated requests; password/Aadhaar/APAAR excluded; 403 when department cannot be resolved; 500 generic failure. |
+| `GET /` | JWT; HOD; own department | Own-department students, sorted newest first. Defaults to page 1 with 20 items; maximum page size 100. | 200 `{success:true,students,page,limit,total,totalPages}`; password/Aadhaar/APAAR excluded; 403 when department cannot be resolved; 500 generic failure. |
 | `GET /:id` | JWT; HOD in same department or STUDENT self | Student ObjectId. HOD scope and student email-to-profile ownership are checked. | 200 `{success:true,student}` with batch populated; password/Aadhaar/APAAR excluded; 400 invalid ID; 403 out of scope; 404 missing; 500 generic failure. |
 | `PUT /:id` | JWT; HOD; own department | Only `studentName`, `registerNo`, `email`, `phoneNo`, `batchId` can be updated. Batch changes must remain in HOD department; matching User fields are synchronized. | 200 `{success:true,student}` with sensitive fields removed; 400/403/404/500 as applicable. |
 | `DELETE /:id` | JWT; HOD; own department | Permanently deletes the Student, matching User, attendance, leave requests, and student-profile notifications. | 200 `{success:true,message}`; 400 invalid ID; 403 out of scope; 404 or 500 as applicable. |
@@ -80,6 +80,7 @@ batch returns 409 when that teacher already leads another active batch.
 |---|---|---|---|
 | `POST /` | JWT; HOD; own department | Body: `batchName`, `department`, `startYear`, `endYear`. Department must equal HOD department. | 201 `{success:true,batch}`; 403 out of scope; 400 duplicate/validation; 500 generic failure. |
 | `GET /` | JWT; HOD, TEACHER, STUDENT; department-scoped | Paginated, descending `startYear`; student sees own batch only, and the batch must exist in the student's profile department. | 200 `{success:true,batches}`; 403 if profile/department/batch association cannot be resolved; 500 generic failure. |
+| `GET /:id/students` | JWT; HOD in the same department or teacher with roster access | Paginated roster for the selected batch. | 200 `{success:true,students,page,limit,total,totalPages}`. |
 | `PUT /:id/promote` | JWT; HOD; same department | Increments `currentSemester`; promotion is refused when it is at least 6. | 200 `{success:true,message,batch}`; 400 completed; 403/404/500 as applicable. |
 
 ## Departments
@@ -110,11 +111,11 @@ department.
 
 | Method and path | Auth / roles | Inputs and behavior | Success / errors |
 |---|---|---|---|
-| `POST /` | JWT; HOD; own department | Body: `subjectName`, `subjectCode`, `departments`, `teachers`, `semester`, `credits`. Department and teacher assignments must be within caller department. 201 `{success:true,message,subject}`; 400/403/500 as applicable. |
-| `GET /` | JWT; HOD, TEACHER, STUDENT; scoped | Paginated, sorted newest first. Teachers receive only assigned subjects within their departments. Teacher population contains only `teacherName`, `avatar`. 200 `{success:true,subjects}`; 403 unresolved association; 500 generic failure. |
+| `POST /` | JWT; HOD; own department | Body: `subjectName`, `subjectCode`, `departments`, `teachers`, `semester`, `credits`. Department and teacher assignments must be within caller department. 201 `{success:true,message,subject}`; 400/403/409/500 as applicable. |
+| `GET /` | JWT; HOD, TEACHER, STUDENT; scoped | Paginated, sorted newest first. Teachers receive only assigned subjects within their departments. Teacher population contains only `teacherName`, `avatar`. 200 `{success:true,subjects,page,limit,total,totalPages}`; 403 unresolved association; 500 generic failure. |
 | `GET /:id` | JWT; HOD, TEACHER, STUDENT; scoped | Subject ObjectId; teachers must be assigned that subject and its department. Safe teacher population. 200 `{success:true,subject}`; 400 invalid ID; 403 unresolved association; 404 missing or out of scope; 500 generic failure. |
 | `PUT /:id` | JWT; HOD; same department | Only `subjectName`, `subjectCode`, `departments`, `teachers`, `semester`, and `credits` can be updated; assignments remain within caller department. 200 `{success:true,message,subject}`; 400/403/404/500 as applicable. |
-| `DELETE /:id` | JWT; HOD; same department | No attendance/timetable cleanup is implemented. 200 `{success:true,message}`; 400/403/404/500 as applicable. |
+| `DELETE /:id` | JWT; HOD; same department | Refuses deletion while attendance exists (409). Removes timetable entries before deleting the subject. 200 `{success:true,message}`; 400/403/404/409/500 as applicable. |
 
 ## Attendance
 
@@ -192,7 +193,7 @@ schedule. HOD collection reads are department-scoped.
 |---|---|
 | `POST /` | JWT; HOD; in-department assignments only. Requires `batch`, `subject`, `teacher`, `day`, `startTime`, `endTime`. Day Monday–Saturday; 24-hour `HH:mm`; end later; detects overlaps. 201 success; 400 validation; 403 assignment; 409 conflict; 500. |
 | `GET /` | JWT; HOD; own department. Sorted by day/time and populates batch/subject/teacher. 200 `{success:true,timetable}`. |
-| `GET /batch/:id` | JWT; HOD in the same department, STUDENT in their own batch, or TEACHER with roster scope for the batch. 200 populated entries; 400/403/500. |
+| `GET /batch/:id` | JWT; HOD in the same department, STUDENT in their own batch, or TEACHER with roster scope for the batch. 200 populated entries with pagination metadata; 400/403/500. |
 | `GET /teacher/:id` | JWT; HOD same department or TEACHER self. 200 populated entries; 400/403/500. |
 | `PATCH /:id` | JWT; HOD; existing and requested assignments must be in department. Requires complete timetable fields; checks conflicts. 200 success; 400/403/404/409/500. |
 | `DELETE /:id` | JWT; HOD; entry assignments must be in department. 200 success; 400/403/404/500. |

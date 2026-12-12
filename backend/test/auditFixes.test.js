@@ -1273,7 +1273,7 @@ test("M12, L3, L4, L5, L6, L7: dead code removed, validation 400/409, and timeta
   assert.equal(deptOk.body.department.departmentCode, "PHY");
 });
 
-test("getNotifications preserves full list when page and limit are omitted, and paginates when requested", async () => {
+test("getNotifications defaults to 20 notifications and accepts custom paging", async () => {
   for (let i = 1; i <= 25; i++) {
     notifications.push({
       _id: `6600000000000000000009${String(i).padStart(2, "0")}`,
@@ -1285,7 +1285,7 @@ test("getNotifications preserves full list when page and limit are omitted, and 
     });
   }
 
-  // Unpaginated request (e.g. Flutter inbox without page/limit) returns all 25 notifications
+  // The default page is bounded even when the caller omits paging parameters.
   const fullRes = makeRes();
   await notificationController.getNotifications({
     params: { userId: ids.student },
@@ -1293,11 +1293,11 @@ test("getNotifications preserves full list when page and limit are omitted, and 
     query: {},
   }, fullRes);
   assert.equal(fullRes.statusCode, 200);
-  assert.equal(fullRes.body.notifications.length, 25);
+  assert.equal(fullRes.body.notifications.length, 20);
   assert.equal(fullRes.body.total, 25);
-  assert.equal(fullRes.body.totalPages, 1);
+  assert.equal(fullRes.body.totalPages, 2);
   assert.equal(fullRes.body.page, 1);
-  assert.equal(fullRes.body.limit, 25);
+  assert.equal(fullRes.body.limit, 20);
 
   // Explicit pagination params still return the requested slice
   const pagedRes = makeRes();
@@ -1314,7 +1314,7 @@ test("getNotifications preserves full list when page and limit are omitted, and 
   assert.equal(pagedRes.body.limit, 10);
 });
 
-test("getStudents preserves full roster when page and limit are omitted, and paginates when requested", async () => {
+test("getStudents defaults to 20 students and accepts custom paging", async () => {
   for (let i = 1; i <= 25; i++) {
     students.push({
       _id: `6600000000000000000008${String(i).padStart(2, "0")}`,
@@ -1326,18 +1326,18 @@ test("getStudents preserves full roster when page and limit are omitted, and pag
     });
   }
 
-  // Unpaginated request (e.g. HOD client GET /students) returns all 26 students (1 seeded + 25 added)
+  // The total still includes the seeded student and all 25 additional records.
   const fullRes = makeRes();
   await studentController.getStudents({
     user: { userId: ids.hodUser, role: "HOD" },
     query: {},
   }, fullRes);
   assert.equal(fullRes.statusCode, 200);
-  assert.equal(fullRes.body.students.length, 26);
+  assert.equal(fullRes.body.students.length, 20);
   assert.equal(fullRes.body.total, 26);
-  assert.equal(fullRes.body.totalPages, 1);
+  assert.equal(fullRes.body.totalPages, 2);
   assert.equal(fullRes.body.page, 1);
-  assert.equal(fullRes.body.limit, undefined);
+  assert.equal(fullRes.body.limit, 20);
 
   // Explicit pagination params still return the requested slice
   const pagedRes = makeRes();
@@ -1521,4 +1521,21 @@ test("HOD subject attendance is scoped even without a batch filter", async () =>
   assert.equal(response.status, 200);
   const { attendance } = await response.json();
   assert.deepEqual(attendance.map((record) => record._id), ["local"]);
+});
+
+test("batch-scoped subject PDF counts attendance only for the requested batch", async (t) => {
+  const filters = [];
+  t.mock.method(mocks["../models/Attendance"], "countDocuments", async (filter) => {
+    filters.push(filter);
+    return 0;
+  });
+  const token = jwt.sign({ userId: ids.hodUser, role: "HOD" }, process.env.JWT_SECRET);
+  const response = await fetch(`${baseUrl}/api/reports/subject/${ids.subject}/pdf?batchId=${ids.batch}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("content-type"), "application/pdf");
+  await response.arrayBuffer();
+  assert.equal(filters.length, 4);
+  assert.ok(filters.every((filter) => filter.subject === ids.subject && filter.batch === ids.batch));
 });

@@ -100,7 +100,7 @@ class _DepartmentClassScreenState extends ConsumerState<DepartmentClassScreen> {
                       ),
                       data: (students) => _StudentsView(
                         students: students,
-                        classId: widget.classId,
+                        className: widget.className,
                       ),
                     )
                   : _SubjectsView(
@@ -118,8 +118,8 @@ class _DepartmentClassScreenState extends ConsumerState<DepartmentClassScreen> {
 
 class _StudentsView extends StatefulWidget {
   final List<DepartmentStudent> students;
-  final String classId;
-  const _StudentsView({required this.students, required this.classId});
+  final String className;
+  const _StudentsView({required this.students, required this.className});
 
   @override
   State<_StudentsView> createState() => _StudentsViewState();
@@ -244,7 +244,7 @@ class _StudentsViewState extends State<_StudentsView> {
                       onTap: () {
                         if (!context.mounted) return;
                         context.push(
-                          '/student-profile/${Uri.encodeComponent(widget.classId)}/'
+                          '/student-profile/${Uri.encodeComponent(widget.className)}/'
                           '${Uri.encodeComponent(student.rollNumber)}/'
                           '${Uri.encodeComponent(student.name)}'
                           '?avatar=${Uri.encodeComponent(student.avatar ?? '')}',

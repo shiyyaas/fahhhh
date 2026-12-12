@@ -70,6 +70,9 @@ class _StudentSettingsScreenState extends ConsumerState<StudentSettingsScreen> {
       );
     }
     final loading = studentsAsync.isLoading && !studentsAsync.hasValue;
+    if (studentsAsync.hasError) {
+      debugPrint('Student roster load failed: ${studentsAsync.error}');
+    }
     if (!studentsAsync.hasValue && (loading || studentsAsync.hasError)) {
       return Scaffold(
         body: AppScreenScaffold(

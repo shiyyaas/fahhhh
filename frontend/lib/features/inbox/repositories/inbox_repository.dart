@@ -13,52 +13,50 @@ class InboxRepository {
   Future<List<InboxMessage>> getNotifications(String userId) async {
     if (userId.isEmpty) return [];
     try {
-      final response = await _apiClient.dio.get(
+      final list = await _apiClient.getAllPages(
         ApiEndpoints.userNotifications(userId),
+        listKey: 'notifications',
+        errorMessage: 'Unable to load notifications',
       );
-      if (response.data['success'] == true) {
-        final list = response.data['notifications'] as List? ?? [];
-        return list.map((item) {
-          final title = item['title']?.toString() ?? 'Notification';
-          final message = item['message']?.toString() ?? '';
-          final id = item['_id']?.toString() ?? '';
-          final lowerTitle = title.toLowerCase();
-          final eventKey = item['eventKey']?.toString() ?? '';
+      return list.whereType<Map>().map((item) {
+        final title = item['title']?.toString() ?? 'Notification';
+        final message = item['message']?.toString() ?? '';
+        final id = item['_id']?.toString() ?? '';
+        final lowerTitle = title.toLowerCase();
+        final eventKey = item['eventKey']?.toString() ?? '';
 
-          InboxMessageType type = InboxMessageType.teacherSwapAccepted;
-          if (lowerTitle.contains('leave approved')) {
-            type = InboxMessageType.leaveApproved;
-          } else if (lowerTitle.contains('leave rejected')) {
-            type = InboxMessageType.leaveRejected;
-          } else if (lowerTitle.contains('leave recommended')) {
-            type = InboxMessageType.leaveRecommended;
-          } else if (lowerTitle.contains('leave')) {
-            type = InboxMessageType.leaveRequest;
-          } else if (lowerTitle.contains('review')) {
-            type = InboxMessageType.studentIssueReview;
-          } else if (lowerTitle.contains('verified')) {
-            type = InboxMessageType.studentIssueVerified;
-          } else if (lowerTitle.contains('rejected')) {
-            type = InboxMessageType.studentIssueRejected;
-          }
+        InboxMessageType type = InboxMessageType.teacherSwapAccepted;
+        if (lowerTitle.contains('leave approved')) {
+          type = InboxMessageType.leaveApproved;
+        } else if (lowerTitle.contains('leave rejected')) {
+          type = InboxMessageType.leaveRejected;
+        } else if (lowerTitle.contains('leave recommended')) {
+          type = InboxMessageType.leaveRecommended;
+        } else if (lowerTitle.contains('leave')) {
+          type = InboxMessageType.leaveRequest;
+        } else if (lowerTitle.contains('review')) {
+          type = InboxMessageType.studentIssueReview;
+        } else if (lowerTitle.contains('verified')) {
+          type = InboxMessageType.studentIssueVerified;
+        } else if (lowerTitle.contains('rejected')) {
+          type = InboxMessageType.studentIssueRejected;
+        }
 
-          return InboxMessage(
-            id: id,
-            type: type,
-            senderName: 'System / HOD',
-            subject: title,
-            body: message,
-            hasActions: false,
-            leaveId: eventKey.startsWith('LEAVE_APPROVED:')
-                ? eventKey.substring('LEAVE_APPROVED:'.length)
-                : null,
-            status: item['isRead'] == true
-                ? InboxMessageStatus.accepted
-                : InboxMessageStatus.none,
-          );
-        }).toList();
-      }
-      return [];
+        return InboxMessage(
+          id: id,
+          type: type,
+          senderName: 'System / HOD',
+          subject: title,
+          body: message,
+          hasActions: false,
+          leaveId: eventKey.startsWith('LEAVE_APPROVED:')
+              ? eventKey.substring('LEAVE_APPROVED:'.length)
+              : null,
+          status: item['isRead'] == true
+              ? InboxMessageStatus.accepted
+              : InboxMessageStatus.none,
+        );
+      }).toList();
     } catch (e) {
       return [];
     }
@@ -123,7 +121,7 @@ class InboxRepository {
       return (success: false, message: msg ?? 'Failed to submit leave');
     } catch (e) {
       debugPrint('[InboxRepository] applyLeave error: $e');
-      return (success: false, message: e.toString());
+      return (success: false, message: 'Unable to apply for leave.');
     }
   }
 

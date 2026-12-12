@@ -51,9 +51,17 @@ async function runCleanupWrites(session, tasks) {
   }
 
   const results = await Promise.allSettled(tasks.map(async (task) => task()));
-  const failure = results.find((result) => result.status === "rejected");
-  if (failure) {
-    throw failure.reason;
+  const failures = results.filter((result) => result.status === "rejected");
+  if (failures.length > 1) {
+    const errors = failures.map(({ reason }) => reason);
+    console.error("Multiple cleanup writes failed", errors.map((error) => ({
+      name: error?.name,
+      code: error?.code,
+    })));
+    throw new AggregateError(errors, "Multiple cleanup writes failed");
+  }
+  if (failures.length === 1) {
+    throw failures[0].reason;
   }
 }
 

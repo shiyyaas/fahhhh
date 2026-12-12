@@ -9,6 +9,10 @@ const { paginateQuery } = require("../utils/pagination");
 const { runInTransaction } = require("../utils/runTransaction");
 
 const findProfileByEmail = async (Model, email, select) => {
+    const profile = await Model.findOne({ email }).select(select);
+    if (profile) return profile;
+
+    // Existing profiles created before email normalization may differ in case.
     const escapedEmail = email.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     return Model.findOne({ email: new RegExp(`^${escapedEmail}$`, "i") }).select(select);
 };
@@ -272,12 +276,20 @@ exports.applyLeave = async (req, res) => {
                         { session, eventKeyPrefix }
                     );
                 } else {
-                    await notifyDepartmentHods(
-                        user.department,
-                        "Teacher Leave Request",
-                        `${profile.teacherName} applied for leave (${dateRange}): ${created.reason}`,
-                        { session, eventKeyPrefix }
+                    const departments = await Department.find(
+                        { _id: { $in: profile.departments ?? [] } },
+                        "departmentName",
+                        session ? { session } : {}
                     );
+                    const names = new Set(departments.map((department) => department.departmentName));
+                    for (const departmentName of names) {
+                        await notifyDepartmentHods(
+                            departmentName,
+                            "Teacher Leave Request",
+                            `${profile.teacherName} applied for leave (${dateRange}): ${created.reason}`,
+                            { session, eventKeyPrefix }
+                        );
+                    }
                 }
                 return created;
             } catch (error) {

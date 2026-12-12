@@ -46,7 +46,8 @@ Content-Type: application/json
 The route middleware responds with HTTP 401 for a missing, invalid, or expired
 token and HTTP 403 for a role/resource disallowed by the route. Login and
 password reset endpoints share a ceiling of 100 requests per client IP per
-15-minute window. Requests with an email also have a limit of 10 per IP and
+15-minute window per server process. A token-only password reset uses only
+the IP ceiling. Requests with an email also have a limit of 10 per IP and
 normalized email, with backoff after the fifth attempt. Consult [ROLE_PERMISSION_MATRIX.md](./ROLE_PERMISSION_MATRIX.md) for
 role and department scopes.
 

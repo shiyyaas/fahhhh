@@ -160,7 +160,8 @@ exports.updateDepartment = async (req, res) => {
         const user = await User.findById(req.user.userId)
             .select("role department");
         if (!user || user.role !== "HOD" ||
-            (body.departmentName && body.departmentName !== user.department)) {
+            (Object.hasOwn(body, "departmentName") &&
+                (typeof body.departmentName !== "string" || body.departmentName.trim() !== user.department))) {
             return res.status(403).json({
                 success: false,
                 message: "Department name cannot be changed by this account"

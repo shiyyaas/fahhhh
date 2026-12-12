@@ -25,7 +25,7 @@ class HeaderSection extends ConsumerWidget {
         subTitle =
             'HOD - ${user?.departmentId ?? "Department of Computer Science"}';
       } else if (isClassTeacher) {
-        final className = user?.assignedClassId ?? user?.className ?? 'S2 BCA';
+        final className = user?.assignedClassName ?? user?.className ?? 'S2 BCA';
         subTitle = 'Class Teacher - $className';
       } else {
         subTitle = user?.designation ?? "Assistant Professor";

@@ -7,9 +7,16 @@ class CurrentUser {
   /// Endpoints under `/api/students/:id` and `/api/teachers/:id` expect
   /// [profileId] instead.
   final String? id;
+  /// The linked Student or Teacher document ID returned at sign-in.
   final String? profileId;
+
+  /// Student document ID for student profile and attendance endpoints.
   final String? studentId;
+
+  /// Teacher document ID for teacher profile and timetable endpoints.
   final String? teacherId;
+
+  /// The student's Batch document ID for class roster and timetable lookups.
   final String? batchId;
   final String? employeeId;
   final String email;

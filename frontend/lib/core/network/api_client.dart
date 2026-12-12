@@ -269,10 +269,6 @@ class ApiClient {
 
 final apiClientProvider = Provider<ApiClient>((ref) {
   final onUnauthorized = ref.watch(onUnauthorizedProvider);
-  try {
-    final prefs = ref.watch(sharedPreferencesProvider);
-    return ApiClient(prefs: prefs, onUnauthorized: onUnauthorized);
-  } catch (_) {
-    return ApiClient(onUnauthorized: onUnauthorized);
-  }
+  final prefs = ref.watch(sharedPreferencesProvider);
+  return ApiClient(prefs: prefs, onUnauthorized: onUnauthorized);
 });

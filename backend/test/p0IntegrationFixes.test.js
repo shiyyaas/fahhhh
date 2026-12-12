@@ -136,7 +136,10 @@ const mocks = {
       return query(students.find((s) => String(s._id) === String(id)) || null);
     },
     findOne(filter = {}) {
-      return query(students.find((s) => matchesEmail(filter.email, s.email)) || null);
+      const { email, ...conditions } = filter;
+      return query(students.find((student) =>
+        matchesEmail(email, student.email) && matches(student, conditions)
+      ) || null);
     },
     find(filter = {}) {
       lastStudentFindFilter = filter;

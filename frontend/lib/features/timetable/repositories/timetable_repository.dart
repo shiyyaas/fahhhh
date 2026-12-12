@@ -233,11 +233,12 @@ class TimetableRepository {
 
   /// GET: Fetch timetable for a batch.
   Future<List<TimetableSlot>> getBatchTimetable(String batchId) async {
-    final response = await _apiClient.dio.get(
+    final slots = await _apiClient.getAllPages(
       ApiEndpoints.batchTimetable(batchId),
+      listKey: 'timetable',
+      errorMessage: 'Unable to load the class timetable',
     );
-
-    return _slotsFromResponse(response.data);
+    return _slotsFromResponse({'success': true, 'timetable': slots});
   }
 
   /// GET: Fetch timetable for a teacher.

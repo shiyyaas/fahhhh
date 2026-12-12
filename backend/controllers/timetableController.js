@@ -5,6 +5,7 @@ const Department = require("../models/Department");
 const Batch = require("../models/Batch");
 const Subject = require("../models/Subject");
 const Teacher = require("../models/Teacher");
+const { paginateQuery } = require("../utils/pagination");
 
 const DAYS = [
     "Monday",
@@ -208,13 +209,17 @@ exports.getTimetable = async (req, res) => {
 // GET timetable by batch
 exports.getBatchTimetable = async (req, res) => {
     try {
-        const timetable = await populateTimetable(
-            Timetable.find({ batch: req.params.id })
+        const { items: timetable, pagination } = await paginateQuery(
+            Timetable,
+            { batch: req.params.id },
+            (query) => populateTimetable(query).sort({ day: 1, startTime: 1, _id: 1 }),
+            req.query
         );
 
         return res.status(200).json({
             success: true,
-            timetable
+            timetable,
+            ...pagination
         });
     } catch (error) {
         return res.status(500).json({

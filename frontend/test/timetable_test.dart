@@ -219,9 +219,10 @@ void main() {
     expect(find.byIcon(Icons.arrow_back), findsOneWidget);
   });
 
-  testWidgets('A teacher class timetable only shows the requested class', (
+  testWidgets('A teacher class timetable uses the scoped batch feed', (
     WidgetTester tester,
   ) async {
+    const batchId = '65f1a0000000000000000301';
     const mockUser = CurrentUser(
       email: 'teacher@mescas.org',
       name: 'Anu varghese',
@@ -233,11 +234,12 @@ void main() {
       ProviderScope(
         overrides: [
           authProvider.overrideWith((ref) => const Authenticated(mockUser)),
-          classTimetableProvider(
-            'batch_s2',
+          batchTimetableProvider(
+            batchId,
           ).overrideWith((ref) async => mockSlots),
+          userTimetableProvider.overrideWith((ref) async => [otherClassSlot]),
         ],
-        child: const MaterialApp(home: TimetableScreen(classId: 'batch_s2')),
+        child: const MaterialApp(home: TimetableScreen(classId: batchId)),
       ),
     );
     await tester.pumpAndSettle();

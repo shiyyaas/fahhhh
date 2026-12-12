@@ -7,10 +7,9 @@ const Student = require("../models/Student");
 const { getDepartmentScope } = require("../utils/departmentScope");
 const { paginateQuery } = require("../utils/pagination");
 
+const isClassTeacherConflict = require("../utils/classTeacherConflict");
+
 const classTeacherConflict = "Teacher is already assigned to an active class";
-const isClassTeacherConflict = (error) =>
-    error?.code === 11000 && (error.keyPattern?.classTeacher === 1 ||
-        error.message?.includes("index: unique_active_class_teacher "));
 
 const validateDepartmentTeacher = async (teacherId, departmentName) => {
     if (!mongoose.Types.ObjectId.isValid(teacherId)) {
@@ -141,7 +140,7 @@ exports.getBatches = async (req, res) => {
             filter,
             (query) => query
                 .populate({ path: "classTeacher", select: "teacherName" })
-                .sort({ startYear: -1 }),
+                .sort({ startYear: -1, _id: 1 }),
             req.query
         );
 
@@ -172,17 +171,20 @@ exports.getBatchStudents = async (req, res) => {
             });
         }
 
-        const students = await Student.find({
-            batchId: batch._id,
-            department: batch.department
-        })
-            .select("studentName registerNo avatar batchId")
-            .populate({ path: "batchId", select: "batchName" })
-            .sort({ studentName: 1 });
+        const { items: students, pagination } = await paginateQuery(
+            Student,
+            { batchId: batch._id, department: batch.department },
+            (query) => query
+                .select("studentName registerNo avatar batchId")
+                .populate({ path: "batchId", select: "batchName" })
+                .sort({ studentName: 1, _id: 1 }),
+            req.query
+        );
 
         return res.status(200).json({
             success: true,
-            students
+            students,
+            ...pagination
         });
     } catch (error) {
         return res.status(500).json({
