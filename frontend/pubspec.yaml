@@ -41,7 +41,7 @@
     shared_preferences: ^2.5.5
     image_picker: ^1.2.4
     file_picker: ^13.3.1
-    printing: ^5.15.1
+    printing: 5.14.2
     path_provider: ^2.1.5
     flutter_secure_storage: ^11.2.0
 
