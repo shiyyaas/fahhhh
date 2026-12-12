@@ -263,14 +263,8 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                           onPressed: () async {
                             if (_formKey.currentState!.validate()) {
                               setState(() => _isUploading = true);
+                              var savedProfile = false;
                               try {
-                                // Upload avatar first if user picked a new image
-                                if (_pickedImage != null) {
-                                  await ref
-                                      .read(authNotifierProvider.notifier)
-                                      .uploadAvatar(_pickedImage!);
-                                }
-                                // Then update text fields
                                 await ref
                                     .read(authNotifierProvider.notifier)
                                     .updateProfile(
@@ -283,6 +277,13 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                                           ? _passwordController.text
                                           : null,
                                     );
+                                savedProfile = true;
+                                if (!mounted) return;
+                                if (_pickedImage != null) {
+                                  await ref
+                                      .read(authNotifierProvider.notifier)
+                                      .uploadAvatar(_pickedImage!);
+                                }
                               } catch (e) {
                                 if (!context.mounted) return;
                                 final errorData = e is DioException
@@ -294,7 +295,10 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
                                     content: Text(
-                                      message ?? 'Unable to save profile.',
+                                      savedProfile
+                                          ? 'Profile details saved. Unable to upload the avatar.'
+                                          : message ??
+                                                'Unable to save profile.',
                                     ),
                                   ),
                                 );

@@ -316,8 +316,8 @@ exports.updateTeacher = async (req, res) => {
             updates.phoneNo = updates.phoneNo.trim();
         }
 
-        if (Array.isArray(updates.departments)) {
-            if (updates.departments.length === 0) {
+        if (Object.hasOwn(updates, "departments")) {
+            if (!Array.isArray(updates.departments) || updates.departments.length === 0) {
                 return res.status(400).json({
                     success: false,
                     message: "At least one department is required"

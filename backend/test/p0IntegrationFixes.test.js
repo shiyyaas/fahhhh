@@ -49,9 +49,9 @@ const students = [
 ];
 
 const teachers = [
-  { _id: ids.classTeacher, teacherName: "Class Teacher", employeeId: "T101", email: "ct@mescas.org", departments: [ids.department] },
-  { _id: ids.otherTeacher, teacherName: "Other Teacher", employeeId: "T102", email: "ot@mescas.org", departments: [ids.department] },
-  { _id: ids.otherDeptTeacher, teacherName: "Commerce Teacher", employeeId: "T103", email: "ct2@mescas.org", departments: [ids.otherDepartment] },
+  { _id: ids.classTeacher, teacherName: "Class Teacher", employeeId: "T101", email: "ct@mescas.org", isActive: true, departments: [ids.department] },
+  { _id: ids.otherTeacher, teacherName: "Other Teacher", employeeId: "T102", email: "ot@mescas.org", isActive: true, departments: [ids.department] },
+  { _id: ids.otherDeptTeacher, teacherName: "Commerce Teacher", employeeId: "T103", email: "ct2@mescas.org", isActive: true, departments: [ids.otherDepartment] },
 ];
 
 const batches = [
@@ -153,7 +153,9 @@ const mocks = {
       return query(teachers.find((t) => String(t._id) === String(id)) || null);
     },
     findOne(filter = {}) {
-      return query(teachers.find((t) => matchesEmail(filter.email, t.email)) || null);
+      return query(teachers.find((t) =>
+        filter.email ? matchesEmail(filter.email, t.email) : matches(t, filter)
+      ) || null);
     },
     find(filter = {}) {
       return query(teachers.filter((t) => {

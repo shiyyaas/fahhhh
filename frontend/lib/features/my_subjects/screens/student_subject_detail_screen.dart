@@ -116,12 +116,27 @@ class _StudentSubjectDetailScreenState
         widget.subjectName.trim().toLowerCase();
   }
 
-  int _computePercentage(List<StudentSubjectRecord> list) {
-    if (list.isEmpty) return 0;
-    final attended = list
-        .where((r) => r.status != StudentAttendanceStatus.absent)
-        .length;
-    return ((attended / list.length) * 100).round();
+  double _computePercentage(
+    List<StudentSubjectRecord> records,
+    String latePolicy,
+  ) {
+    if (records.isEmpty) return 0;
+    final lateWeight = switch (latePolicy) {
+      'absent' => 0.0,
+      'partial' => 0.5,
+      _ => 1.0,
+    };
+    final attended = records.fold<double>(
+      0,
+      (total, record) =>
+          total +
+          switch (record.status) {
+            StudentAttendanceStatus.present => 1,
+            StudentAttendanceStatus.late => lateWeight,
+            StudentAttendanceStatus.absent => 0,
+          },
+    );
+    return attended * 100 / records.length;
   }
 
   @override
@@ -155,25 +170,62 @@ class _StudentSubjectDetailScreenState
       orElse: () => <({DateTime date, StudentSubjectRecord record})>[],
     );
 
+    final percentageAsync = ref.watch(
+      studentAttendancePercentageProvider(studentId),
+    );
+    final latePolicy =
+        percentageAsync.valueOrNull?['latePolicy']?.toString() ?? 'present';
     final now = DateTime.now();
-    final weekCutoff = now.subtract(const Duration(days: 7));
-    final monthCutoff = now.subtract(const Duration(days: 30));
-
-    final weekPct = _computePercentage(
-      datedRecords
-          .where((e) => !e.date.isBefore(weekCutoff))
-          .map((e) => e.record)
-          .toList(),
+    final today = DateTime(now.year, now.month, now.day);
+    DateTime daysAgo(int days) =>
+        DateTime(today.year, today.month, today.day - days);
+    final tomorrow = daysAgo(-1);
+    final firstDate = datedRecords.fold<DateTime>(
+      today,
+      (oldest, entry) => entry.date.isBefore(oldest) ? entry.date : oldest,
     );
-    final monthPct = _computePercentage(
-      datedRecords
-          .where((e) => !e.date.isBefore(monthCutoff))
-          .map((e) => e.record)
-          .toList(),
-    );
-    final allPct = _computePercentage(
-      datedRecords.map((e) => e.record).toList(),
-    );
+    final calendarSpan =
+        DateTime.utc(today.year, today.month, today.day)
+            .difference(
+              DateTime.utc(firstDate.year, firstDate.month, firstDate.day),
+            )
+            .inDays +
+        1;
+    final spans = [7, 30, calendarSpan < 2 ? 2 : calendarSpan];
+    final pointCounts = [7, 4, calendarSpan.clamp(2, 6)];
+    final chartData = <int, List<double>>{};
+    final chartLabels = <int, List<String>>{};
+    final averages = <int, int>{};
+    for (var filter = 0; filter < spans.length; filter++) {
+      final span = spans[filter];
+      final pointCount = pointCounts[filter];
+      final cutoff = daysAgo(span - 1);
+      final window = datedRecords
+          .where(
+            (entry) =>
+                !entry.date.isBefore(cutoff) && entry.date.isBefore(tomorrow),
+          )
+          .toList();
+      final points = <double>[];
+      final labels = <String>[];
+      for (var point = 1; point <= pointCount; point++) {
+        final until = daysAgo(span - 1 - (span * point / pointCount).ceil());
+        points.add(
+          _computePercentage(
+            window
+                .where((entry) => entry.date.isBefore(until))
+                .map((entry) => entry.record)
+                .toList(),
+            latePolicy,
+          ),
+        );
+        final day = DateTime(until.year, until.month, until.day - 1);
+        labels.add('${day.month}/${day.day}');
+      }
+      chartData[filter] = points;
+      chartLabels[filter] = labels;
+      averages[filter] = points.last.round();
+    }
 
     final allRecords = datedRecords.map((e) => e.record).toList();
     final query = _query.trim().toLowerCase();
@@ -214,10 +266,14 @@ class _StudentSubjectDetailScreenState
                 padding: const EdgeInsets.symmetric(horizontal: 20),
               ),
               const SizedBox(height: 14),
-              AttendanceChart(
-                key: ValueKey('chart_${allRecords.length}_$allPct'),
-                customAverages: {0: weekPct, 1: monthPct, 2: allPct},
-              ),
+              if (historyAsync.hasValue && percentageAsync.hasValue)
+                AttendanceChart(
+                  customData: chartData,
+                  customLabels: chartLabels,
+                  customAverages: averages,
+                )
+              else if (percentageAsync.hasError)
+                const Text('Unable to load attendance statistics.'),
               const SizedBox(height: 10),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 27),

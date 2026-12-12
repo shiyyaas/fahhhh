@@ -15,19 +15,18 @@ class NetworkAuthRepository implements AuthRepository {
   @override
   Future<CurrentUser> login(String email, String password) async {
     final trimmedEmail = email.trim();
-    final trimmedPassword = password;
 
     if (trimmedEmail.isEmpty) {
       throw Exception("Email cannot be empty");
     }
-    if (trimmedPassword.isEmpty) {
+    if (password.trim().isEmpty) {
       throw Exception("Password cannot be empty");
     }
 
     try {
       final response = await _apiClient.post(
         ApiEndpoints.login,
-        data: {'email': trimmedEmail, 'password': trimmedPassword},
+        data: {'email': trimmedEmail, 'password': password},
       );
 
       final data = response.data as Map<String, dynamic>;
@@ -112,6 +111,7 @@ class NetworkAuthRepository implements AuthRepository {
       throw Exception(e.toString());
     }
   }
+
   @override
   Future<void> forgotPassword(String email) async {
     final trimmedEmail = email.trim();

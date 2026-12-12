@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -38,10 +39,25 @@ class ApiClient {
     dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
-          if (options.path != ApiEndpoints.login) {
-            final token = await _withSessionToken(_readSessionToken);
-            if (token != null && token.isNotEmpty) {
-              options.headers['Authorization'] = 'Bearer $token';
+          const publicPaths = {
+            ApiEndpoints.login,
+            ApiEndpoints.forgotPassword,
+            ApiEndpoints.resetPassword,
+          };
+          if (!publicPaths.contains(options.path)) {
+            try {
+              final token = await _withSessionToken(_readSessionToken);
+              if (token != null) {
+                options.headers['Authorization'] = 'Bearer $token';
+              }
+            } catch (error) {
+              return handler.reject(
+                DioException(
+                  requestOptions: options,
+                  message: 'Unable to read the session from secure storage.',
+                  error: error,
+                ),
+              );
             }
           }
           return handler.next(options);
@@ -50,15 +66,22 @@ class ApiClient {
           if (error.response?.statusCode == 401) {
             final bearer = error.requestOptions.headers['Authorization'];
             if (bearer is String && bearer.startsWith('Bearer ')) {
-              await _withSessionToken(() async {
-                final token = await _readSessionToken(migrate: false);
-                if (token != null &&
-                    token.isNotEmpty &&
-                    bearer == 'Bearer $token') {
-                  await _clearSession();
-                  _onUnauthorized?.call();
-                }
-              });
+              try {
+                await _withSessionToken(() async {
+                  final token = await _readSessionToken(migrate: false);
+                  if (token != null &&
+                      token.isNotEmpty &&
+                      bearer == 'Bearer $token') {
+                    try {
+                      await _clearSession();
+                    } finally {
+                      _onUnauthorized?.call();
+                    }
+                  }
+                });
+              } catch (_) {
+                debugPrint('Unable to finish clearing the expired session.');
+              }
             }
           }
           return handler.next(error);
@@ -75,32 +98,41 @@ class ApiClient {
   }
 
   Future<String?> _readSessionToken({bool migrate = true}) async {
-    if (_sessionCleared) return null;
-    try {
-      if (migrate) {
-        final fallback = _prefs?.getString('auth_token_fallback');
-        final legacy = _prefs?.getString('auth_token');
-        final stored = await _secureStorage.read(key: 'auth_token');
-        final token = fallback ?? stored ?? legacy;
-        if (token == null || token.isEmpty) return null;
-        if (token != stored) {
-          await _secureStorage.write(key: 'auth_token', value: token);
-        }
-        if (fallback != null) await _prefs?.remove('auth_token_fallback');
-        if (legacy != null) await _prefs?.remove('auth_token');
-        return token;
-      }
-      return await _secureStorage.read(key: 'auth_token');
-    } catch (_) {
+    if (_sessionCleared || _prefs?.getBool('auth_session_active') == false) {
       return null;
     }
+    final fallback = _prefs?.getString('auth_token_fallback');
+    final legacy = _prefs?.getString('auth_token');
+    if (_prefs != null &&
+        _prefs.getBool('auth_session_active') != true &&
+        (fallback == null || fallback.isEmpty) &&
+        (legacy == null || legacy.isEmpty)) {
+      return null;
+    }
+    final stored = await _secureStorage.read(key: 'auth_token');
+    if (!migrate) return stored;
+    final token = fallback?.isNotEmpty == true ? fallback : stored ?? legacy;
+    if (token == null || token.isEmpty) return null;
+    if (token != stored) {
+      await _secureStorage.write(key: 'auth_token', value: token);
+    }
+    if (fallback != null || legacy != null) {
+      await _prefs?.setBool('auth_session_active', true);
+      await _prefs?.remove('auth_token_fallback');
+      await _prefs?.remove('auth_token');
+    }
+    return token;
   }
 
   Future<void> saveSessionToken(String token) => _withSessionToken(() async {
     try {
       await _secureStorage.write(key: 'auth_token', value: token);
     } catch (_) {
-      await _clearSession();
+      try {
+        await _clearSession();
+      } catch (_) {
+        debugPrint('Unable to delete the session token after a failed write.');
+      }
       throw Exception(
         'Unable to store your session securely. Try signing in again.',
       );
@@ -124,13 +156,11 @@ class ApiClient {
 
   Future<void> _clearSession() async {
     _sessionCleared = true;
-    try {
-      await _secureStorage.delete(key: 'auth_token');
-    } catch (_) {}
+    await _prefs?.setBool('auth_session_active', false);
     await _prefs?.remove('auth_token');
     await _prefs?.remove('auth_token_fallback');
-    await _prefs?.remove('auth_session_active');
     await _prefs?.remove('cached_user_profile');
+    await _secureStorage.delete(key: 'auth_token');
   }
 
   // Common convenience HTTP helpers
@@ -151,6 +181,7 @@ class ApiClient {
     required String listKey,
     required String errorMessage,
     int pageSize = 100,
+    Map<String, dynamic> filters = const {},
   }) async {
     final items = <dynamic>[];
     var page = 1;
@@ -158,7 +189,7 @@ class ApiClient {
     while (page <= totalPages) {
       final response = await get(
         path,
-        queryParameters: {'page': page, 'limit': pageSize},
+        queryParameters: {...filters, 'page': page, 'limit': pageSize},
       );
       final data = response.data;
       if (data is! Map || data['success'] != true) {
@@ -174,7 +205,10 @@ class ApiClient {
       }
       items.addAll(pageItems);
       final reportedPages = data['totalPages'];
-      totalPages = reportedPages is int ? reportedPages : 1;
+      if (reportedPages is! int || reportedPages < 1) {
+        throw FormatException('Invalid $listKey pagination response');
+      }
+      totalPages = reportedPages;
       page++;
     }
     return items;

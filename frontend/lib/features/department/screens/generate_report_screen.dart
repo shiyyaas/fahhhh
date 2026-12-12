@@ -30,11 +30,8 @@ import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 import 'package:printing/printing.dart';
 
-final _reportRosterProvider =
-    FutureProvider.autoDispose.family<List<DepartmentStudent>, String>((
-      ref,
-      batchId,
-    ) {
+final _reportRosterProvider = FutureProvider.autoDispose
+    .family<List<DepartmentStudent>, String>((ref, batchId) {
       return ref.watch(departmentRepositoryProvider).getBatchStudents(batchId);
     });
 
@@ -107,6 +104,24 @@ class _GenerateReportScreenState extends ConsumerState<GenerateReportScreen> {
     super.dispose();
   }
 
+  DepartmentClass _findReportBatch(
+    List<DepartmentClass> batches,
+    String classId,
+  ) {
+    for (final batch in batches) {
+      if (batch.id == classId) return batch;
+    }
+    final matches = batches.where(
+      (batch) =>
+          batch.id != null &&
+          batch.name.trim().toLowerCase() == classId.toLowerCase(),
+    );
+    if (matches.length != 1) {
+      throw StateError('Unable to identify the selected class.');
+    }
+    return matches.single;
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider).user;
@@ -148,7 +163,17 @@ class _GenerateReportScreenState extends ConsumerState<GenerateReportScreen> {
     }
     final studentsAsync = ref.watch(_reportRosterProvider(classId));
     if (studentsAsync.isLoading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return Scaffold(
+        body: AppScreenScaffold(
+          child: Column(
+            children: [
+              const SizedBox(height: 8),
+              backHeader,
+              const Expanded(child: Center(child: CircularProgressIndicator())),
+            ],
+          ),
+        ),
+      );
     }
     if (studentsAsync.hasError) {
       return Scaffold(
@@ -248,19 +273,11 @@ class _GenerateReportScreenState extends ConsumerState<GenerateReportScreen> {
                         try {
                           final repo = ref.read(departmentRepositoryProvider);
                           final batches = await repo.getClasses();
-                          final matchingBatch = batches.firstWhere(
-                            (b) =>
-                                b.id == classId ||
-                                b.name.toLowerCase() == classId.toLowerCase(),
-                            orElse: () => batches.isNotEmpty
-                                ? batches.first
-                                : const DepartmentClass(
-                                    name: 'default',
-                                    classTeacher: '',
-                                    attendancePercent: 0,
-                                  ),
+                          final matchingBatch = _findReportBatch(
+                            batches,
+                            classId,
                           );
-                          final batchId = matchingBatch.id ?? classId;
+                          final batchId = matchingBatch.id!;
                           final batchName = matchingBatch.name;
                           if (!context.mounted) return;
                           _showCustomPreviewDialog(
@@ -290,19 +307,11 @@ class _GenerateReportScreenState extends ConsumerState<GenerateReportScreen> {
                         try {
                           final repo = ref.read(departmentRepositoryProvider);
                           final batches = await repo.getClasses();
-                          final matchingBatch = batches.firstWhere(
-                            (b) =>
-                                b.id == classId ||
-                                b.name.toLowerCase() == classId.toLowerCase(),
-                            orElse: () => batches.isNotEmpty
-                                ? batches.first
-                                : const DepartmentClass(
-                                    name: 'default',
-                                    classTeacher: '',
-                                    attendancePercent: 0,
-                                  ),
+                          final matchingBatch = _findReportBatch(
+                            batches,
+                            classId,
                           );
-                          final batchId = matchingBatch.id ?? classId;
+                          final batchId = matchingBatch.id!;
                           final now = DateTime.now();
                           final monthIdx =
                               _monthNames.indexOf(

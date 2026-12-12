@@ -36,7 +36,10 @@ async function computeAttendanceStats(AttendanceModelOrIds, maybeStudentIds) {
       },
     ]);
 
-    const map = {};
+    const map = Object.fromEntries(normalizedIds.map((id) => [
+      String(id),
+      { _id: id, totalClasses: 0, presentClasses: 0, lateClasses: 0, absentClasses: 0 },
+    ]));
     if (Array.isArray(stats)) {
       for (const entry of stats) {
         if (entry && entry._id) {

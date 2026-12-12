@@ -233,41 +233,61 @@ exports.applyLeave = async (req, res) => {
 
         const initialStatus = req.user.role === "TEACHER" ? "PENDING_HOD" : "PENDING_TEACHER";
 
-        const leave = await Leave.create({
+        const leaveData = {
             applicantId: profile._id,
             applicantType: req.user.role,
             reason: String(reason).trim(),
             fromDate: start,
             toDate: end,
             status: initialStatus
-        });
-
+        };
         const dateRange = `${start.toISOString().slice(0, 10)} to ${end.toISOString().slice(0, 10)}`;
 
-        if (req.user.role === "STUDENT") {
-            const batch = profile.batchId
-                ? await Batch.findById(profile.batchId).select("classTeacher batchName")
-                : null;
-            if (batch && batch.classTeacher) {
-                await Notification.create({
-                    recipientId: batch.classTeacher,
-                    recipientRole: "TEACHER",
-                    title: "Leave Request",
-                    message: `${profile.studentName} applied for leave (${dateRange}): ${leave.reason}`
-                });
+        const leave = await runInTransaction(async (session) => {
+            const created = session
+                ? (await Leave.create([leaveData], { session }))[0]
+                : await Leave.create(leaveData);
+            const eventKeyPrefix = `leave-applied:${created._id}`;
+
+            try {
+                if (req.user.role === "STUDENT") {
+                    const batch = profile.batchId
+                        ? await Batch.findById(profile.batchId, "classTeacher", session ? { session } : {})
+                        : null;
+                    const message = `${profile.studentName} applied for leave (${dateRange}): ${created.reason}`;
+                    if (batch?.classTeacher) {
+                        await ensureNotification({
+                            recipientId: batch.classTeacher,
+                            recipientRole: "TEACHER",
+                            title: "Leave Request",
+                            message,
+                            eventKey: `${eventKeyPrefix}:teacher`,
+                            session
+                        });
+                    }
+                    await notifyDepartmentHods(
+                        profile.department || user.department,
+                        "Student Leave Request",
+                        message,
+                        { session, eventKeyPrefix }
+                    );
+                } else {
+                    await notifyDepartmentHods(
+                        user.department,
+                        "Teacher Leave Request",
+                        `${profile.teacherName} applied for leave (${dateRange}): ${created.reason}`,
+                        { session, eventKeyPrefix }
+                    );
+                }
+                return created;
+            } catch (error) {
+                if (!session) {
+                    await Leave.deleteOne({ _id: created._id });
+                    await Notification.deleteMany({ eventKey: new RegExp(`^${eventKeyPrefix}:`) });
+                }
+                throw error;
             }
-            await notifyDepartmentHods(
-                profile.department || user.department,
-                "Student Leave Request",
-                `${profile.studentName} applied for leave (${dateRange}): ${leave.reason}`
-            );
-        } else {
-            await notifyDepartmentHods(
-                user.department,
-                "Teacher Leave Request",
-                `${profile.teacherName} applied for leave (${dateRange}): ${leave.reason}`
-            );
-        }
+        });
 
         return res.status(201).json({
             success: true,

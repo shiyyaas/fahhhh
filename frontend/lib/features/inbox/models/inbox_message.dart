@@ -48,6 +48,8 @@ class InboxMessage {
   final InboxMessageStatus status;
   final String? acceptLabel;
   final bool showRejectAction;
+  final bool showAcceptAction;
+  final String? leaveId;
 
   const InboxMessage({
     required this.id,
@@ -59,6 +61,8 @@ class InboxMessage {
     this.status = InboxMessageStatus.none,
     this.acceptLabel,
     this.showRejectAction = true,
+    this.showAcceptAction = true,
+    this.leaveId,
   });
 
   bool get isStudentReport => type == InboxMessageType.studentIssueReport;
@@ -86,6 +90,8 @@ class InboxMessage {
       status: status ?? this.status,
       acceptLabel: acceptLabel ?? this.acceptLabel,
       showRejectAction: showRejectAction ?? this.showRejectAction,
+      showAcceptAction: showAcceptAction,
+      leaveId: leaveId,
     );
   }
 }

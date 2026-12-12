@@ -399,7 +399,9 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                               ),
                             );
                           } else {
-                            setDialogState(() => isSubmitting = false);
+                            if (dialogContext.mounted) {
+                              setDialogState(() => isSubmitting = false);
+                            }
                             ScaffoldMessenger.of(this.context).showSnackBar(
                               SnackBar(
                                 content: Text(
@@ -445,7 +447,21 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     final activeLocal = _isAdmin
         ? _adminMessages
         : (!_isStudent ? _teacherMessages : _studentMessages);
-    final combined = [...liveLeaves, ...liveNotifications, ...activeLocal];
+    final approvedLeaveIds = {
+      for (final leave in liveLeaves)
+        if (leave.type == InboxMessageType.leaveApproved) leave.id,
+    };
+    final combined = [
+      ...liveLeaves,
+      ...liveNotifications.where(
+        (notification) =>
+            notification.type != InboxMessageType.leaveApproved ||
+            (notification.leaveId == null
+                ? approvedLeaveIds.isEmpty
+                : !approvedLeaveIds.contains(notification.leaveId)),
+      ),
+      ...activeLocal,
+    ];
     final messages = _getFilteredMessages(combined);
 
     return Scaffold(

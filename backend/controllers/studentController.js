@@ -359,11 +359,36 @@ exports.updateStudent = async (req, res) => {
             if (!updatedStudent) return null;
 
             if (Object.keys(userUpdate).length > 0 && previousEmail) {
-                await User.findOneAndUpdate(
-                    { email: buildEmailRegex(previousEmail) },
-                    { $set: userUpdate },
-                    session ? { session } : {}
-                );
+                try {
+                    await User.findOneAndUpdate(
+                        { email: buildEmailRegex(previousEmail) },
+                        { $set: userUpdate },
+                        session ? { session } : {}
+                    );
+                } catch (error) {
+                    if (!session) {
+                        const restore = { $set: {}, $unset: {} };
+                        for (const key of Object.keys(updates)) {
+                            const value = currentStudent[key];
+                            if (value === undefined) restore.$unset[key] = 1;
+                            else restore.$set[key] = value;
+                        }
+                        const filter = { _id: currentStudent._id, ...updates };
+                        if (updatedStudent.updatedAt) filter.updatedAt = updatedStudent.updatedAt;
+                        try {
+                            if (!await Student.findOneAndUpdate(filter, restore)) {
+                                throw new Error("Student changed before rollback");
+                            }
+                        } catch (rollbackError) {
+                            console.error("Student update rollback failed", {
+                                studentId: String(currentStudent._id),
+                                error: rollbackError.code ?? rollbackError.name,
+                            });
+                            throw new Error("Student update could not be rolled back", { cause: rollbackError });
+                        }
+                    }
+                    throw error;
+                }
             }
 
             return updatedStudent;
@@ -411,7 +436,7 @@ exports.deleteStudent = async (req, res) => {
     try {
         const deleted = await runInTransaction(async (session) => {
             const opts = session ? { session } : {};
-            const student = await Student.findByIdAndDelete(req.params.id, opts);
+            const student = await Student.findById(req.params.id, "email", opts);
             if (!student) return null;
 
             const cleanupTasks = [
@@ -424,7 +449,7 @@ exports.deleteStudent = async (req, res) => {
             ];
             await runCleanupWrites(session, cleanupTasks);
 
-            return student;
+            return Student.findByIdAndDelete(req.params.id, opts);
         });
 
         if (!deleted) {

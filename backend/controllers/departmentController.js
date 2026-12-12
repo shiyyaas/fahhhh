@@ -236,17 +236,18 @@ exports.deleteDepartment = async (req, res) => {
             });
         }
 
-        const [hasBatch, hasStudent, hasTeacher, hasSubject] = await Promise.all([
+        const [hasBatch, hasStudent, hasTeacher, hasSubject, hasHod] = await Promise.all([
             Batch.exists({ department: department.departmentName }),
             Student.exists({ department: department.departmentName }),
             Teacher.exists({ departments: department._id }),
             Subject.exists({ departments: department._id }),
+            User.exists({ role: "HOD", department: department.departmentName }),
         ]);
 
-        if (hasBatch || hasStudent || hasTeacher || hasSubject) {
+        if (hasBatch || hasStudent || hasTeacher || hasSubject || hasHod) {
             return res.status(409).json({
                 success: false,
-                message: "Cannot delete department with existing teachers, batches, subjects, or students"
+                message: "Cannot delete department with assigned HODs, teachers, batches, subjects, or students"
             });
         }
 

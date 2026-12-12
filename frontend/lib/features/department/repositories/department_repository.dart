@@ -93,33 +93,16 @@ class DepartmentRepository {
 
   Future<List<DepartmentSubject>> getSubjects() async {
     try {
-      final subjects = <DepartmentSubject>[];
-      var page = 1;
-      var totalPages = 1;
-
-      while (page <= totalPages) {
-        final response = await _apiClient.get(
-          ApiEndpoints.subjects,
-          queryParameters: {'page': page, 'limit': 100},
-        );
-        final data = response.data;
-        if (data is! Map || data['success'] != true) {
-          throw Exception(_responseMessage(data, 'Unable to load subjects'));
-        }
-        if (data['subjects'] is! List || data['totalPages'] is! num) {
-          throw const FormatException('Invalid subjects response');
-        }
-
-        subjects.addAll(
-          (data['subjects'] as List).map(
+      final subjects = await _apiClient.getAllPages(
+        ApiEndpoints.subjects,
+        listKey: 'subjects',
+        errorMessage: 'Unable to load subjects',
+      );
+      return subjects
+          .map(
             (item) => DepartmentSubject.fromJson(item as Map<String, dynamic>),
-          ),
-        );
-        totalPages = (data['totalPages'] as num).toInt();
-        page++;
-      }
-
-      return subjects;
+          )
+          .toList();
     } catch (e) {
       debugPrint('[DepartmentRepository] getSubjects error: $e');
       rethrow;

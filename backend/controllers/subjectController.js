@@ -5,7 +5,7 @@ const Teacher = require("../models/Teacher");
 const Attendance = require("../models/Attendance");
 const Timetable = require("../models/Timetable");
 const { getDepartmentScope } = require("../utils/departmentScope");
-const { runInTransaction, runCleanupWrites } = require("../utils/runTransaction");
+const { runInTransaction } = require("../utils/runTransaction");
 const { paginateQuery } = require("../utils/pagination");
 const mongoose = require("mongoose");
 
@@ -90,7 +90,7 @@ exports.createSubject = async (req, res) => {
                 message: "Subject code already exists"
             });
         }
-        if (error && error.name === "ValidationError") {
+        if (error && (error.name === "ValidationError" || error.name === "CastError")) {
             return res.status(400).json({
                 success: false,
                 message: "Invalid subject data"
@@ -256,7 +256,7 @@ exports.updateSubject = async (req, res) => {
                 message: "Subject code already exists"
             });
         }
-        if (error && error.name === "ValidationError") {
+        if (error && (error.name === "ValidationError" || error.name === "CastError")) {
             return res.status(400).json({
                 success: false,
                 message: "Invalid subject data"
@@ -280,13 +280,13 @@ exports.deleteSubject = async (req, res) => {
             );
             if (attendanceCount > 0) return { hasAttendance: true };
 
-            const deletedSubject = await Subject.findByIdAndDelete(req.params.id, opts);
-            if (!deletedSubject) return { notFound: true };
+            if (!await Subject.findById(req.params.id, "_id", opts)) {
+                return { notFound: true };
+            }
 
-            await runCleanupWrites(session, [
-                () => Timetable.deleteMany({ subject: deletedSubject._id }, opts),
-            ]);
-            return { subject: deletedSubject };
+            await Timetable.deleteMany({ subject: req.params.id }, opts);
+            const deletedSubject = await Subject.findByIdAndDelete(req.params.id, opts);
+            return deletedSubject ? { subject: deletedSubject } : { notFound: true };
         });
 
         if (subject.notFound) {

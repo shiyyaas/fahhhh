@@ -127,7 +127,7 @@ class InboxMessageTile extends StatelessWidget {
                       ),
                     ),
                   ),
-                ] else ...[
+                ] else if (message.showAcceptAction) ...[
                   // Teacher swap / leave Accept button: checkmark icon + "Accept"
                   GestureDetector(
                     onTap: onAccept,

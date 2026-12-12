@@ -35,7 +35,10 @@ class AuthNotifier extends _$AuthNotifier {
   AuthState build() {
     final prefs = ref.watch(sharedPreferencesProvider);
     final cachedUserJson = prefs.getString('cached_user_profile');
-    final sessionActive = prefs.getBool('auth_session_active') ?? false;
+    final sessionActive =
+        prefs.getBool('auth_session_active') ??
+        (prefs.getString('auth_token')?.isNotEmpty == true ||
+            prefs.getString('auth_token_fallback')?.isNotEmpty == true);
     if (sessionActive && cachedUserJson != null) {
       try {
         final Map<String, dynamic> userMap = jsonDecode(cachedUserJson);
@@ -134,6 +137,7 @@ class AuthNotifier extends _$AuthNotifier {
         data: formData,
       );
 
+      if (!identical(state, currentState)) return null;
       final data = response.data;
 
       if (data is! Map || data['success'] != true) {

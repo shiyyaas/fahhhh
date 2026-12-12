@@ -143,18 +143,23 @@ async function seed() {
 
     const batches = [];
     for (const item of batchSeeds) {
-      batches.push(
-        await findOrCreate(
-          Batch,
-          { batchName: item.batchName },
-          {
-            ...item,
-            program: "BCA",
-            department: "Computer Science",
-            isActive: true,
-          }
-        )
+      const batch = await findOrCreate(
+        Batch,
+        { batchName: item.batchName, department: "Computer Science" },
+        {
+          ...item,
+          program: "BCA",
+          department: "Computer Science",
+          isActive: true,
+        }
       );
+      if (item.classTeacher && !batch.classTeacher) {
+        await Batch.updateOne(
+          { _id: batch._id, classTeacher: null },
+          { $set: { classTeacher: item.classTeacher } }
+        );
+      }
+      batches.push(batch);
     }
 
     // 4. Subjects: 8 subjects per semester, 24 total.

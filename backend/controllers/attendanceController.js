@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const Attendance = require("../models/Attendance");
 const Student = require("../models/Student");
 const Teacher = require("../models/Teacher");
@@ -485,6 +486,7 @@ exports.getAttendancePercentage = async (req, res) => {
       presentClasses,
       lateClasses,
       absentClasses,
+      latePolicy,
       attendancePercentage: percentage
     });
   } catch (error) {
@@ -520,6 +522,35 @@ exports.getBatchAttendance = async (req, res) => {
 exports.getSubjectAttendance = async (req, res) => {
   try {
     const query = { subject: req.params.id };
+    const { batchId, date } = req.query ?? {};
+    if (batchId !== undefined) {
+      if (typeof batchId !== "string" || !mongoose.Types.ObjectId.isValid(batchId)) {
+        return res.status(400).json({ success: false, message: "Invalid batch ID" });
+      }
+      query.batch = batchId;
+      if (req.user.role === "HOD") {
+        const [user, batch] = await Promise.all([
+          User.findById(req.user.userId).select("role department"),
+          Batch.findById(batchId).select("department"),
+        ]);
+        if (!user || user.role !== "HOD" || !user.department || batch?.department !== user.department) {
+          return res.status(403).json({ success: false, message: "Forbidden" });
+        }
+      }
+    }
+    if (date !== undefined) {
+      if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        return res.status(400).json({ success: false, message: "Invalid attendance date" });
+      }
+      const validationDate = new Date(`${date}T00:00:00Z`);
+      if (!Number.isFinite(validationDate.getTime()) || validationDate.toISOString().slice(0, 10) !== date) {
+        return res.status(400).json({ success: false, message: "Invalid attendance date" });
+      }
+      const start = new Date(`${date}T00:00:00`);
+      const end = new Date(start);
+      end.setDate(end.getDate() + 1);
+      query.date = { $gte: start, $lt: end };
+    }
 
     if (req.user.role === "TEACHER") {
       const teacher = await findTeacherProfile(req);
@@ -548,7 +579,11 @@ exports.getSubjectAttendance = async (req, res) => {
       const batches = await Batch.find({
         department: { $in: departments.map((department) => department.departmentName) }
       }).select("_id");
-      query.batch = { $in: batches.map((batch) => batch._id) };
+      const authorizedBatchIds = batches.map((batch) => batch._id);
+      if (batchId && !authorizedBatchIds.some((id) => String(id) === batchId)) {
+        return res.status(403).json({ success: false, message: "Forbidden" });
+      }
+      query.batch = batchId ?? { $in: authorizedBatchIds };
     }
 
     const { items: attendance, pagination } = await paginateQuery(

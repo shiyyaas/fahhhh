@@ -45,28 +45,44 @@ class _StudentSettingsScreenState extends ConsumerState<StudentSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final studentsAsync = ref.watch(departmentStudentsProvider(null));
-    if (studentsAsync.isLoading && !studentsAsync.hasValue) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    }
-    if (studentsAsync.hasError) {
+    final backHeader = AppBackHeader(
+      title: 'Student Settings',
+      subtitle: 'Manage student details here',
+      onBack: () => context.pop(),
+    );
+    final loading = studentsAsync.isLoading && !studentsAsync.hasValue;
+    if (loading || studentsAsync.hasError) {
       return Scaffold(
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'Unable to load students: ${studentsAsync.error}',
-                  textAlign: TextAlign.center,
+        body: AppScreenScaffold(
+          child: Column(
+            children: [
+              const SizedBox(height: 18),
+              backHeader,
+              Expanded(
+                child: Center(
+                  child: loading
+                      ? const CircularProgressIndicator()
+                      : Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'Unable to load students: ${studentsAsync.error}',
+                                textAlign: TextAlign.center,
+                              ),
+                              TextButton(
+                                onPressed: () => ref.invalidate(
+                                  departmentStudentsProvider(null),
+                                ),
+                                child: const Text('Retry'),
+                              ),
+                            ],
+                          ),
+                        ),
                 ),
-                TextButton(
-                  onPressed: () =>
-                      ref.invalidate(departmentStudentsProvider(null)),
-                  child: const Text('Retry'),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       );
@@ -97,11 +113,7 @@ class _StudentSettingsScreenState extends ConsumerState<StudentSettingsScreen> {
         child: Column(
           children: [
             const SizedBox(height: 18),
-            AppBackHeader(
-              title: 'Student Settings',
-              subtitle: 'Manage student details here',
-              onBack: () => context.pop(),
-            ),
+            backHeader,
             const SizedBox(height: 16),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24),

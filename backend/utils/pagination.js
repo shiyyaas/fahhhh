@@ -34,7 +34,7 @@ async function paginateQuery(
       items,
       pagination: {
         page: 1,
-        limit: items.length,
+        limit: items.length || parsePagination(queryParams, options).limit,
         total: items.length,
         totalPages: 1,
       },

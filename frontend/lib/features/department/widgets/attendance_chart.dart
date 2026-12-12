@@ -28,6 +28,7 @@ class AttendanceChart extends StatefulWidget {
   final ValueChanged<int>? onFilterChanged;
   final Map<int, List<double>>? customData;
   final Map<int, int>? customAverages;
+  final Map<int, List<String>>? customLabels;
   final double height;
   final EdgeInsetsGeometry? margin;
 
@@ -41,6 +42,7 @@ class AttendanceChart extends StatefulWidget {
     this.onFilterChanged,
     this.customData,
     this.customAverages,
+    this.customLabels,
     this.height = 212,
     this.margin,
     this.isComparison = false,
@@ -149,6 +151,8 @@ class _AttendanceChartState extends State<AttendanceChart>
   }
 
   List<String> get _currentXLabels {
+    final labels = widget.customLabels?[_selectedFilter];
+    if (labels != null) return labels;
     switch (_selectedFilter) {
       case 0:
         return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']; // 1w

@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -94,6 +96,56 @@ void main() {
       releaseResponse.complete();
       await save;
 
+      expect(container.read(authNotifierProvider), isA<Unauthenticated>());
+      expect(prefs.getString('cached_user_profile'), isNull);
+    },
+  );
+
+  test(
+    'an avatar response after logout does not restore the session',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final responseArrived = Completer<void>();
+      final releaseResponse = Completer<void>();
+      final apiClient = apiClientWith(
+        FakeDioAdapter(
+          (_) => {
+            'success': true,
+            'user': {'avatar': 'https://example.com/avatar.png'},
+          },
+        ),
+        prefs: prefs,
+      );
+      apiClient.dio.interceptors.add(
+        InterceptorsWrapper(
+          onResponse: (response, handler) async {
+            responseArrived.complete();
+            await releaseResponse.future;
+            handler.next(response);
+          },
+        ),
+      );
+      final container = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          authRepositoryProvider.overrideWithValue(_SuccessfulAuthRepository()),
+          apiClientProvider.overrideWithValue(apiClient),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.listen(authNotifierProvider, (_, _) {});
+      final notifier = container.read(authNotifierProvider.notifier);
+      await notifier.login('student@mescas.org', 'Password@123');
+
+      final upload = notifier.uploadAvatar(
+        XFile.fromData(Uint8List.fromList([1]), name: 'avatar.png'),
+      );
+      await responseArrived.future;
+      await notifier.logout();
+      releaseResponse.complete();
+
+      expect(await upload, isNull);
       expect(container.read(authNotifierProvider), isA<Unauthenticated>());
       expect(prefs.getString('cached_user_profile'), isNull);
     },

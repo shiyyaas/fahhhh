@@ -23,6 +23,7 @@ class InboxRepository {
           final message = item['message']?.toString() ?? '';
           final id = item['_id']?.toString() ?? '';
           final lowerTitle = title.toLowerCase();
+          final eventKey = item['eventKey']?.toString() ?? '';
 
           InboxMessageType type = InboxMessageType.teacherSwapAccepted;
           if (lowerTitle.contains('leave approved')) {
@@ -48,6 +49,9 @@ class InboxRepository {
             subject: title,
             body: message,
             hasActions: false,
+            leaveId: eventKey.startsWith('LEAVE_APPROVED:')
+                ? eventKey.substring('LEAVE_APPROVED:'.length)
+                : null,
             status: item['isRead'] == true
                 ? InboxMessageStatus.accepted
                 : InboxMessageStatus.none,
@@ -175,8 +179,9 @@ class InboxRepository {
             !isStudent &&
             status == 'PENDING_TEACHER' &&
             applicantType == 'STUDENT';
-        final bool canApproveReject =
+        final bool canReject =
             isHOD && (status == 'PENDING_TEACHER' || status == 'PENDING_HOD');
+        final canApprove = isHOD && status == 'PENDING_HOD';
 
         return InboxMessage(
           id: id,
@@ -186,9 +191,10 @@ class InboxRepository {
               : '$applicantType Leave Request',
           subject: 'Leave Request ($statusLabel)',
           body: '$dateLine$reason\nStatus: $statusLabel',
-          hasActions: canRecommend || canApproveReject,
+          hasActions: canRecommend || canReject,
           acceptLabel: canRecommend ? 'Recommend' : 'Accept',
-          showRejectAction: canApproveReject,
+          showRejectAction: canReject,
+          showAcceptAction: canRecommend || canApprove,
           status: status == 'APPROVED'
               ? InboxMessageStatus.accepted
               : status == 'REJECTED'

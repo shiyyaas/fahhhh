@@ -144,6 +144,19 @@ class _AttendanceTakingScreenState extends ConsumerState<AttendanceTakingScreen>
     );
   }
 
+  ({String subjectId, String batchId, String date}) _attendanceScope(
+    TimetableSlot slot,
+    List<DepartmentStudent> students,
+    DateTime date,
+  ) => (
+    subjectId: slot.subjectId ?? '',
+    batchId:
+        slot.batchId ??
+        (students.isEmpty ? null : students.first.batchId) ??
+        '',
+    date: _isoDate(date).split('T').first,
+  );
+
   Future<void> _saveAttendance(
     TimetableSlot slot,
     List<DepartmentStudent> students,
@@ -213,7 +226,7 @@ class _AttendanceTakingScreenState extends ConsumerState<AttendanceTakingScreen>
     if (!mounted) return;
     setState(() => _isSaving = false);
 
-    ref.invalidate(subjectAttendanceProvider(slot.subjectId ?? ''));
+    ref.invalidate(subjectAttendanceProvider(_attendanceScope(slot, students, date)));
 
     if (result.hasFailures || result.saved == 0) {
       _showMessage(
@@ -292,9 +305,12 @@ class _AttendanceTakingScreenState extends ConsumerState<AttendanceTakingScreen>
     }
     _lastSelectedDate = selectedDate;
 
-    final recordedAsync = ref.watch(subjectAttendanceProvider(slot.subjectId ?? ''));
+    final recordedProvider = subjectAttendanceProvider(
+      _attendanceScope(slot, students, selectedDate),
+    );
+    final recordedAsync = ref.watch(recordedProvider);
     final recorded = recordedAsync.valueOrNull ?? const <Map<String, dynamic>>[];
-    if (!recordedAsync.isLoading) {
+    if (recordedAsync.hasValue) {
       _initializeStates(slot, students, recorded, selectedDate);
     }
     final now = DateTime.now();
@@ -431,8 +447,15 @@ class _AttendanceTakingScreenState extends ConsumerState<AttendanceTakingScreen>
 
                         // Student list view
                         Expanded(
-                          child: studentsAsync.isLoading
+                          child: studentsAsync.isLoading || recordedAsync.isLoading
                               ? const Center(child: CircularProgressIndicator())
+                              : recordedAsync.hasError
+                                  ? Center(
+                                      child: TextButton(
+                                        onPressed: () => ref.invalidate(recordedProvider),
+                                        child: const Text('Unable to load attendance. Retry'),
+                                      ),
+                                    )
                               : studentsAsync.hasError
                                   ? Center(
                                       child: Padding(

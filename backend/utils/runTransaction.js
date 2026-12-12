@@ -1,55 +1,39 @@
 const mongoose = require("mongoose");
 
-const isTransactionUnsupported = (error) => {
-  if (!error) return false;
-  const message = String(error.message || "");
-  return (
-    error.code === 20 ||
-    error.codeName === "IllegalOperation" ||
-    /Transaction numbers are only allowed on a replica set|replica set|startTransaction|ClientSession/i.test(
-      message
-    )
-  );
-};
+const isStandaloneTransactionError = (error) =>
+  error?.name === "MongoServerError" &&
+  error.code === 20 &&
+  error.message === "Transaction numbers are only allowed on a replica set member or mongos";
 
 /**
  * Executes `fn(session)` inside a MongoDB transaction when connected to a replica set or mongos.
- * Falls back to `fn(null)` when Mongoose is not connected (e.g. unit-test mocks) or when running
- * against a standalone MongoDB instance that does not support transactions.
+ * Uses standalone cleanup only for MongoDB's explicit transaction rejection.
+ * Unit tests with disconnected model mocks run without a session.
  */
 async function runInTransaction(fn) {
-  if (
-    !mongoose.connection ||
-    mongoose.connection.readyState !== 1 ||
-    typeof mongoose.startSession !== "function"
-  ) {
-    return fn(null);
+  if (mongoose.connection?.readyState !== 1) {
+    // Controller unit tests use model mocks without a database connection.
+    if (process.env.NODE_TEST_CONTEXT) return fn(null);
+    throw new Error("Database connection is unavailable");
   }
 
-  let session;
+  const session = await mongoose.startSession();
+  let result;
+  let operationCompleted = false;
   try {
-    session = await mongoose.startSession();
-  } catch (error) {
-    if (isTransactionUnsupported(error)) {
-      return fn(null);
-    }
-    throw error;
-  }
-
-  try {
-    let result;
     await session.withTransaction(async () => {
+      operationCompleted = false;
       result = await fn(session);
+      operationCompleted = true;
     });
     return result;
   } catch (error) {
-    if (isTransactionUnsupported(error)) {
-      return fn(null);
-    }
-    throw error;
+    // MongoDB does not send startTransaction until the first session operation.
+    if (operationCompleted || !isStandaloneTransactionError(error)) throw error;
   } finally {
     await session.endSession().catch(() => {});
   }
+  return fn(null);
 }
 
 /**
@@ -66,7 +50,7 @@ async function runCleanupWrites(session, tasks) {
     return;
   }
 
-  const results = await Promise.allSettled(tasks.map((task) => task()));
+  const results = await Promise.allSettled(tasks.map(async (task) => task()));
   const failure = results.find((result) => result.status === "rejected");
   if (failure) {
     throw failure.reason;

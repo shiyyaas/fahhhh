@@ -233,9 +233,9 @@ void main() {
       ProviderScope(
         overrides: [
           authProvider.overrideWith((ref) => const Authenticated(mockUser)),
-          currentUserTimetableProvider.overrideWith(
-            (ref) async => [...mockSlots, otherClassSlot],
-          ),
+          classTimetableProvider(
+            'batch_s2',
+          ).overrideWith((ref) async => mockSlots),
         ],
         child: const MaterialApp(home: TimetableScreen(classId: 'batch_s2')),
       ),

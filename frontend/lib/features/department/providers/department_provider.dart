@@ -33,12 +33,19 @@ final departmentStudentsProvider =
       batchId,
     ) async {
       final repo = ref.watch(departmentRepositoryProvider);
-      final user = ref.watch(authProvider).user;
-      if (user == null) {
+      final scope = ref.watch(
+        authProvider.select((auth) {
+          final user = auth.user;
+          return user == null
+              ? null
+              : (user.id, user.profileId, user.isHOD, user.role);
+        }),
+      );
+      if (scope == null) {
         throw StateError('Sign in to load student rosters.');
       }
-      if (user.isHOD) return repo.getStudents(batchId: batchId);
-      if (user.role == UserRole.teacher) {
+      if (scope.$3) return repo.getStudents(batchId: batchId);
+      if (scope.$4 == UserRole.teacher) {
         if (batchId == null || batchId.trim().isEmpty) {
           throw StateError('A batch is required to load a teacher roster.');
         }

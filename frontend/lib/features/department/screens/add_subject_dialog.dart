@@ -31,18 +31,30 @@ class _AddSubjectDialogState extends ConsumerState<AddSubjectDialog> {
       final name = _nameController.text.trim();
       final code = _codeController.text.trim();
 
+      if (name.isEmpty) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Enter a subject name.')));
+        return;
+      }
+
       try {
         final repo = ref.read(departmentRepositoryProvider);
         await repo.createSubject(
           subjectName: name,
           subjectCode: code.isNotEmpty
               ? code
-              : 'SUB_${name.substring(0, 3).toUpperCase()}',
+              : 'SUB_${String.fromCharCodes(name.runes.take(3)).toUpperCase()}',
           semester: 2,
         );
+        if (!mounted) return;
         ref.invalidate(departmentSubjectsProvider);
       } catch (_) {
-        // Fall back gracefully if offline
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Unable to create subject.')),
+        );
+        return;
       }
 
       if (!mounted) return;

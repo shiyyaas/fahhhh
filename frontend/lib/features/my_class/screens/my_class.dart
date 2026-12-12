@@ -44,7 +44,9 @@ class _MyClassState extends ConsumerState<MyClass> {
         user?.className ??
         '';
     final className = user?.assignedClassName ?? user?.className ?? classId;
-    final studentsAsync = ref.watch(departmentStudentsProvider(classId));
+    final studentsAsync = classId.trim().isEmpty
+        ? const AsyncData<List<DepartmentStudent>>([])
+        : ref.watch(departmentStudentsProvider(classId));
     final subjects = _buildSubjects(classId);
 
     return Scaffold(

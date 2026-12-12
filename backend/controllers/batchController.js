@@ -12,7 +12,7 @@ const validateDepartmentTeacher = async (teacherId, departmentName) => {
         return { status: 400, message: "Invalid teacher ID" };
     }
     const [teacher, department] = await Promise.all([
-        Teacher.findById(teacherId).select("_id teacherName departments isActive"),
+        Teacher.findOne({ _id: teacherId, isActive: true }).select("_id departments"),
         Department.findOne({ departmentName }).select("_id"),
     ]);
     if (!teacher) {
@@ -125,7 +125,7 @@ exports.getBatches = async (req, res) => {
             Batch,
             filter,
             (query) => query
-                .populate({ path: "classTeacher", select: "teacherName employeeId email" })
+                .populate({ path: "classTeacher", select: "teacherName" })
                 .sort({ startYear: -1 }),
             req.query
         );

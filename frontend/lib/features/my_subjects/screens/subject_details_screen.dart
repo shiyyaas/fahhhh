@@ -82,7 +82,7 @@ class _SubjectDetailsScreenState extends ConsumerState<SubjectDetailsScreen> {
   @override
   Widget build(BuildContext context) {
     final studentsAsync = ref.watch(
-      departmentStudentsProvider(widget.className),
+      departmentStudentsProvider(widget.batchId ?? widget.className),
     );
     final backHeader = AppBackHeader(
       title: widget.subjectName,
@@ -184,7 +184,9 @@ class _SubjectDetailsScreenState extends ConsumerState<SubjectDetailsScreen> {
                         const Text('Unable to load students.'),
                         TextButton(
                           onPressed: () => ref.invalidate(
-                            departmentStudentsProvider(widget.className),
+                            departmentStudentsProvider(
+                              widget.batchId ?? widget.className,
+                            ),
                           ),
                           child: const Text('Retry'),
                         ),

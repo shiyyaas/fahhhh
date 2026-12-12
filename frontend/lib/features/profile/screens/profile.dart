@@ -318,7 +318,20 @@ class Profile extends ConsumerWidget {
                     BlueBtn(
                       text: "Logout",
                       onPressed: () async {
-                        await ref.read(authNotifierProvider.notifier).logout();
+                        final messenger = ScaffoldMessenger.of(context);
+                        try {
+                          await ref
+                              .read(authNotifierProvider.notifier)
+                              .logout();
+                        } catch (_) {
+                          messenger.showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Signed out. Secure token removal failed.',
+                              ),
+                            ),
+                          );
+                        }
                         if (!context.mounted) return;
                         context.go('/login');
                       },

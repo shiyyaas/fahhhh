@@ -81,6 +81,7 @@ class _MySubjectState extends ConsumerState<MySubject> {
               return MySubjectItem(
                 id: sub.id,
                 name: sub.name,
+                subjectCode: sub.subjectCode ?? sub.rollNumber,
                 classes: sub.teacher.isNotEmpty ? sub.teacher : 'Faculty',
                 attendancePercent: sub.attendancePercent > 0
                     ? sub.attendancePercent
@@ -102,6 +103,7 @@ class _MySubjectState extends ConsumerState<MySubject> {
               return MySubjectItem(
                 id: sub.id,
                 name: sub.name,
+                subjectCode: sub.subjectCode ?? sub.rollNumber,
                 classes: 'Select a class',
                 attendancePercent: sub.attendancePercent > 0
                     ? sub.attendancePercent
@@ -121,7 +123,8 @@ class _MySubjectState extends ConsumerState<MySubject> {
           (s) =>
               query.isEmpty ||
               s.name.toLowerCase().contains(query) ||
-              s.classes.toLowerCase().contains(query),
+              s.subjectCode.toLowerCase().contains(query) ||
+              (isStudent && s.classes.toLowerCase().contains(query)),
         )
         .toList();
 

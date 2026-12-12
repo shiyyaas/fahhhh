@@ -67,6 +67,7 @@ app.use((req, res, next) => {
 
 // Avatar URLs are loaded directly by image widgets that cannot attach auth headers.
 app.use('/uploads', express.static(path.join(__dirname, 'uploads'), {
+  setHeaders: (res) => res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin'),
   dotfiles: 'deny',
   index: false,
   redirect: false,

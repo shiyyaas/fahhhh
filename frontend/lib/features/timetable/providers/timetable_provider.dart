@@ -66,10 +66,7 @@ class TimetableNotifier extends _$TimetableNotifier {
       batchId: slot.batchId,
     );
 
-    state = [
-      ...state.where((item) => item.id != displaySlot.id),
-      displaySlot,
-    ];
+    state = [...state.where((item) => item.id != displaySlot.id), displaySlot];
     _invalidateTimetableQueries();
     return displaySlot;
   }
@@ -151,6 +148,30 @@ final teacherTimetableProvider =
       return repository.getTeacherTimetable(teacherId);
     });
 
+final classTimetableProvider =
+    FutureProvider.family<List<TimetableSlot>, String>((ref, classId) async {
+      if (classId.isEmpty) {
+        throw const TimetableScopeException(
+          'Choose a class to view its timetable.',
+        );
+      }
+      if (RegExp(r'^[a-fA-F0-9]{24}$').hasMatch(classId)) {
+        return ref.watch(batchTimetableProvider(classId).future);
+      }
+      final classes = await ref.watch(departmentClassesProvider.future);
+      final matches = classes.where(
+        (batch) =>
+            batch.id != null &&
+            batch.name.trim().toLowerCase() == classId.toLowerCase(),
+      );
+      if (matches.length != 1) {
+        throw const TimetableScopeException(
+          'Unable to identify the selected class.',
+        );
+      }
+      return ref.watch(batchTimetableProvider(matches.single.id!).future);
+    });
+
 final currentUserTimetableProvider = userTimetableProvider;
 
 // Home shows an HOD's own teaching schedule; timetable administration keeps
@@ -230,7 +251,8 @@ final userTimetableProvider = FutureProvider<List<TimetableSlot>>((ref) async {
     return ref.watch(batchTimetableProvider(batchId).future);
   }
 
-  final teacherId = user.teacherId ?? user.profileId ?? await _resolveTeacherId(ref);
+  final teacherId =
+      user.teacherId ?? user.profileId ?? await _resolveTeacherId(ref);
   if (teacherId == null || teacherId.isEmpty) {
     throw const TimetableScopeException(
       'Your account is not linked to a teacher profile yet. Contact your department.',

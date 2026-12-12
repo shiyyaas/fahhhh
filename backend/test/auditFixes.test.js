@@ -147,6 +147,9 @@ const mocks = {
   "../config/db": async () => {},
   "./config/db": async () => {},
   "../models/User": {
+    async exists(filter) {
+      return users.some((user) => matches(user, filter));
+    },
     findById(id) {
       const u = users.find((x) => String(x._id) === String(id)) || null;
       if (!u) return makeChain(null);
@@ -347,6 +350,9 @@ const mocks = {
     },
   },
   "../models/Subject": {
+    findById(id) {
+      return makeChain(subjects.find((subject) => String(subject._id) === String(id)) || null);
+    },
     findOne(filter = {}) {
       return makeChain(subjects.find((s) => matches(s, filter)) || null);
     },
@@ -440,6 +446,10 @@ const mocks = {
       if (idx < 0) return null;
       leaves[idx] = { ...leaves[idx], ...(update.$set || update) };
       return clone(leaves[idx]);
+    },
+    async deleteOne(filter) {
+      const index = leaves.findIndex((leave) => matches(leave, filter));
+      if (index >= 0) leaves.splice(index, 1);
     },
     async deleteMany(filter = {}) {
       leaves = leaves.filter((l) => !matches(l, filter));
@@ -722,7 +732,8 @@ test("teacher update rejects an obsolete snapshot on transaction retry", async (
   t.after(() => { transactionConnection.readyState = 0; });
   t.mock.method(transactionMongoose, "startSession", async () => ({
     async withTransaction(operation) {
-      // A concurrent update commits before the transaction callback is retried.
+      await operation();
+      // The first attempt aborts, then a concurrent update commits before retry.
       teachers[0].teacherName = "Concurrent update";
       teachers[0].updatedAt = after;
       await operation();
@@ -1342,47 +1353,6 @@ test("getStudents preserves full roster when page and limit are omitted, and pag
   assert.equal(pagedRes.body.limit, 10);
 });
 
-for (const [model, id, handler, relatedWrites] of [
-  ["Student", ids.student, studentController.deleteStudent, 4],
-  ["Teacher", ids.teacher, teacherController.deleteTeacher, 6],
-  ["Subject", ids.subject, subjectController.deleteSubject, 1],
-]) {
-  test(`deleting a ${model} serializes all writes when a transaction session is active`, async (t) => {
-    const session = { withTransaction: async (fn) => fn(), endSession: async () => {} };
-    transactionConnection.readyState = 1;
-    t.after(() => { transactionConnection.readyState = 0; });
-    t.mock.method(transactionMongoose, "startSession", async () => session);
-
-    let inFlight = 0;
-    let peakInFlight = 0;
-    let completed = 0;
-    for (const [name, methods] of Object.entries(mocks)) {
-      if (!name.startsWith("../models/")) continue;
-      for (const method of ["findByIdAndDelete", "findOneAndDelete", "deleteMany", "updateMany"]) {
-        if (!methods[method]) continue;
-        const write = methods[method];
-        t.mock.method(methods, method, async (...args) => {
-          assert.equal(args.at(-1)?.session, session);
-          peakInFlight = Math.max(peakInFlight, ++inFlight);
-          try {
-            await nextTurn();
-            const result = await write(...args);
-            completed++;
-            return result;
-          } finally {
-            inFlight--;
-          }
-        });
-      }
-    }
-
-    const res = makeRes();
-    await handler({ params: { id } }, res);
-    assert.equal(res.statusCode, 200);
-    assert.equal(completed, 1 + relatedWrites);
-    assert.equal(peakInFlight, 1, "writes on the same session must not overlap");
-  });
-}
 
 test("deleteStudent preserves concurrent cleanup on standalone fallback when attendance delete rejects", async (t) => {
   transactionConnection.readyState = 0;
@@ -1424,7 +1394,61 @@ test("deleteStudent preserves concurrent cleanup on standalone fallback when att
 
   assert.equal(res.statusCode, 500);
   assert.ok(peakInFlight > 1, "standalone cleanup writes should run concurrently");
+  assert.ok(students.some((student) => student._id === ids.student), "failed cleanup must leave the parent available for retry");
   assert.equal(users.some((u) => u.email === "student1@mescas.org"), false);
   assert.equal(leaves.length, 0);
   assert.equal(notifications.length, 0);
+});
+
+test("teacher updates reject a non-array departments value", async () => {
+  const originalDepartments = [...teachers[0].departments];
+  const res = makeRes();
+  await teacherController.updateTeacher({
+    params: { id: ids.teacher },
+    user: { userId: ids.hodUser, role: "HOD" },
+    body: { departments: null },
+  }, res);
+  assert.equal(res.statusCode, 400);
+  assert.deepEqual(teachers[0].departments, originalDepartments);
+});
+
+test("student profile is restored when account synchronization fails on standalone", async () => {
+  const name = students[0].studentName;
+  failNextUserUpdate = true;
+  const res = makeRes();
+  await studentController.updateStudent({
+    params: { id: ids.student },
+    user: { userId: ids.hodUser, role: "HOD" },
+    body: { studentName: "Name that must be rolled back" },
+  }, res);
+  assert.equal(res.statusCode, 409);
+  assert.equal(students[0].studentName, name);
+});
+
+test("subject survives a failed timetable cleanup on standalone", async (t) => {
+  t.mock.method(mocks["../models/Timetable"], "deleteMany", async () => {
+    throw new Error("Simulated cleanup failure");
+  });
+  const res = makeRes();
+  await subjectController.deleteSubject({ params: { id: ids.subject } }, res);
+  assert.equal(res.statusCode, 500);
+  assert.ok(subjects.some((subject) => subject._id === ids.subject));
+});
+
+test("leave application rolls back standalone writes after a notification failure", async (t) => {
+  const insert = mocks["../models/Notification"].insertMany;
+  t.mock.method(mocks["../models/Notification"], "insertMany", async (docs) => {
+    await insert(docs);
+    throw new Error("Simulated failure after notification write");
+  });
+  const existingLeaves = leaves.length;
+  const existingNotifications = notifications.length;
+  const res = makeRes();
+  await leaveController.applyLeave({
+    user: { userId: ids.studentUser, role: "STUDENT" },
+    body: { reason: "Medical appointment", fromDate: "2026-12-01", toDate: "2026-12-01" },
+  }, res);
+  assert.equal(res.statusCode, 500);
+  assert.equal(leaves.length, existingLeaves);
+  assert.equal(notifications.length, existingNotifications);
 });

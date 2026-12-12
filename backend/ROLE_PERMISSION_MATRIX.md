@@ -41,11 +41,12 @@ department where those relationships are available in the database.
   They cannot list the student directory or mutate administrative resources.
 - Teachers can mark, update, and delete attendance only after profile
   resolution and subject/department/batch checks. They cannot access batch
-  attendance or administrative CRUD. No direct Teacher-to-Batch assignment
-  exists; teacher batch scope is derived from assigned subject/department.
-- The leave schema has no teacher-to-student advising relationship. Therefore,
-  approval/recommendation mutations are restricted to same-department HOD
-  rather than inferring a teacher's authority over a leave applicant.
+  attendance or administrative CRUD. Teachers can read timetables and rosters
+  for batches in their department where they are the class teacher or teach
+  an assigned subject.
+- A teacher assigned through `Batch.classTeacher` can recommend student leave
+  for that batch. A same-department HOD can recommend, approve, or reject
+  according to the request's status.
 - HOD subject reads are limited to their department. Teacher subject reads
   require both an assigned department and the teacher's ID in the subject's
   `teachers` list. Student subject reads are limited to their profile

@@ -145,6 +145,7 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
     String message, {
     bool loading = false,
     required VoidCallback onRetry,
+    bool showRetry = true,
   }) {
     return Scaffold(
       backgroundColor: AppColors.surface,
@@ -174,7 +175,7 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                       if (loading) const CircularProgressIndicator(),
                       if (loading) const SizedBox(height: 16),
                       Text(message, textAlign: TextAlign.center),
-                      if (!loading) ...[
+                      if (!loading && showRetry) ...[
                         const SizedBox(height: 12),
                         TextButton(
                           onPressed: onRetry,
@@ -245,8 +246,18 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
     final currentTeachers = deptTeachers
         .map((teacher) => teacher.name)
         .toList();
-    final timetableAsync = ref.watch(currentUserTimetableProvider);
-    if (timetableAsync.isLoading) {
+    final timetableProvider = isClassSpecific
+        ? classTimetableProvider(widget.classId!.trim())
+        : currentUserTimetableProvider;
+    if (!isHODUser && isTeacherMode && widget.teacherName != null && !isOwnTeacher) {
+      return _buildRequestState(
+        'You can only view your own teacher timetable.',
+        onRetry: () {},
+        showRetry: false,
+      );
+    }
+    final timetableAsync = ref.watch(timetableProvider);
+    if (timetableAsync.isLoading && !timetableAsync.hasValue) {
       return _buildRequestState(
         'Loading timetable...',
         loading: true,
@@ -256,7 +267,7 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
     if (timetableAsync.hasError) {
       return _buildRequestState(
         'Unable to load timetable: ${timetableAsync.error}',
-        onRetry: () => ref.invalidate(currentUserTimetableProvider),
+        onRetry: () => ref.invalidate(timetableProvider),
       );
     }
     if (needsDepartmentData &&
@@ -279,8 +290,8 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
     }
     if (needsDepartmentData &&
         (_selectedSegment == 'Classes'
-            ? departmentClassesAsync.isLoading
-            : departmentTeachersAsync.isLoading)) {
+            ? departmentClassesAsync.isLoading && !departmentClassesAsync.hasValue
+            : departmentTeachersAsync.isLoading && !departmentTeachersAsync.hasValue)) {
       return _buildRequestState(
         'Loading department ${_selectedSegment.toLowerCase()}...',
         loading: true,
@@ -324,7 +335,7 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
         isClassSpecific ||
         (isHOD && _selectedSegment == "Classes");
     final visibleSlots = allSlots.where((slot) {
-      if (isStudent) return true;
+      if (isStudent || isClassSpecific) return true;
       if (classView) {
         if (targetClass == null) return false;
         if (slot.batchId == targetClass) return true;

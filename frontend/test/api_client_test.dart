@@ -40,7 +40,7 @@ void main() {
       expect(secureToken, 'old-token');
       expect(prefs.getString('auth_token'), isNull);
       expect(prefs.getString('auth_token_fallback'), isNull);
-      expect(prefs.getBool('auth_session_active'), isNull);
+      expect(prefs.getBool('auth_session_active'), isFalse);
       expect(adapter.requests.last.headers['Authorization'], isNull);
 
       failWrites = false;
@@ -90,26 +90,24 @@ void main() {
     },
   );
 
-  test(
-    'getAllPages stops after one request when totalPages is absent',
-    () async {
-      final adapter = FakeDioAdapter(
-        (_) => {
-          'success': true,
-          'items': ['only'],
-        },
-      );
+  test('getAllPages rejects a response without totalPages', () async {
+    final adapter = FakeDioAdapter(
+      (_) => {
+        'success': true,
+        'items': ['only'],
+      },
+    );
 
-      final items = await apiClientWith(adapter).getAllPages(
+    await expectLater(
+      apiClientWith(adapter).getAllPages(
         '/things',
         listKey: 'items',
         errorMessage: 'Unable to load',
-      );
-
-      expect(items, ['only']);
-      expect(adapter.requests.length, 1);
-    },
-  );
+      ),
+      throwsFormatException,
+    );
+    expect(adapter.requests.length, 1);
+  });
 
   test('getAllPages surfaces the backend message when a page fails', () async {
     final adapter = FakeDioAdapter(

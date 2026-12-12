@@ -25,8 +25,7 @@ class _FakeTimetableNotifier extends TimetableNotifier {
 }
 
 class _RecordingAttendanceRepository extends AttendanceRepository {
-  _RecordingAttendanceRepository(this.result)
-      : super(apiClient: ApiClient());
+  _RecordingAttendanceRepository(this.result) : super(apiClient: ApiClient());
 
   final BulkAttendanceResult result;
   final List<Map<String, dynamic>> sent = [];
@@ -79,13 +78,17 @@ void main() {
       ProviderScope(
         overrides: [
           authProvider.overrideWith((ref) => const Authenticated(user)),
-          timetableNotifierProvider
-              .overrideWith(() => _FakeTimetableNotifier([slot])),
+          timetableNotifierProvider.overrideWith(
+            () => _FakeTimetableNotifier([slot]),
+          ),
           userTimetableProvider.overrideWith((ref) async => [slot]),
-          departmentStudentsProvider('batch-1')
-              .overrideWith((ref) async => students),
-          subjectAttendanceProvider('subject-1')
-              .overrideWith((ref) async => recorded),
+          departmentStudentsProvider(
+            'batch-1',
+          ).overrideWith((ref) async => students),
+          subjectAttendanceProvider.overrideWith((ref, scope) async {
+            final today = DateTime.now().toIso8601String().split('T').first;
+            return scope.date == today ? recorded : const [];
+          }),
           attendanceRepositoryProvider.overrideWithValue(repository),
         ],
         child: MaterialApp.router(
@@ -119,10 +122,7 @@ void main() {
 
     // R1: pending -> present -> absent -> late
     final r1Capsule = find.descendant(
-      of: find.ancestor(
-        of: find.text('Aisha'),
-        matching: find.byType(Row),
-      ),
+      of: find.ancestor(of: find.text('Aisha'), matching: find.byType(Row)),
       matching: find.byType(GestureDetector),
     );
     await tester.tap(r1Capsule.last);
@@ -162,10 +162,7 @@ void main() {
     );
 
     final r2Capsule = find.descendant(
-      of: find.ancestor(
-        of: find.text('Bilal'),
-        matching: find.byType(Row),
-      ),
+      of: find.ancestor(of: find.text('Bilal'), matching: find.byType(Row)),
       matching: find.byType(GestureDetector),
     );
     await tester.tap(r2Capsule.last);
@@ -174,10 +171,7 @@ void main() {
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 
-    expect(
-      find.textContaining('1 of 2 records saved'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('1 of 2 records saved'), findsOneWidget);
     expect(find.textContaining('Attendance already marked'), findsOneWidget);
   });
 
