@@ -3,6 +3,7 @@ class DepartmentSubject {
   final String? id;
   final String name;
   final String teacher;
+  final List<String> teacherIds;
   final String rollNumber;
   final int attendancePercent;
   final String? subjectCode;
@@ -13,6 +14,7 @@ class DepartmentSubject {
     this.id,
     required this.name,
     required this.teacher,
+    this.teacherIds = const [],
     required this.rollNumber,
     required this.attendancePercent,
     this.subjectCode,
@@ -22,7 +24,14 @@ class DepartmentSubject {
 
   factory DepartmentSubject.fromJson(Map<String, dynamic> json) {
     String teacherName = 'Faculty';
+    final teacherIds = <String>[];
     if (json['teachers'] is List && (json['teachers'] as List).isNotEmpty) {
+      for (final t in json['teachers'] as List) {
+        if (t is Map) {
+          final id = (t['_id'] ?? t['id'])?.toString();
+          if (id != null) teacherIds.add(id);
+        }
+      }
       final t = (json['teachers'] as List).first;
       if (t is Map && t['teacherName'] != null) {
         teacherName = t['teacherName'] as String;
@@ -37,8 +46,8 @@ class DepartmentSubject {
       id: json['_id'] as String? ?? json['id'] as String?,
       name: json['subjectName'] as String? ?? json['name'] as String? ?? '',
       teacher: teacherName,
-      rollNumber:
-          json['subjectCode'] as String? ?? json['rollNumber'] as String? ?? '',
+      teacherIds: teacherIds,
+      rollNumber: json['subjectCode'] as String? ?? json['rollNumber'] as String? ?? '',
       attendancePercent: (json['attendancePercent'] as num?)?.toInt() ?? 85,
       subjectCode: json['subjectCode'] as String?,
       semester: json['semester'] as int?,

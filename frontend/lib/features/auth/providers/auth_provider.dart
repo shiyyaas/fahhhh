@@ -161,16 +161,11 @@ class AuthNotifier extends _$AuthNotifier {
 
       final updatedUser = user.copyWith(imageUrl: fullAvatarUrl);
 
-      // Update local cache.
-      final prefs = ref.read(sharedPreferencesProvider);
-
-      await prefs.setString(
-        'cached_user_profile',
+      await apiClient.cacheProfileIfCurrent(
         jsonEncode(updatedUser.toJson()),
+        () => identical(state, currentState),
       );
-
-      // Update Riverpod state so the UI refreshes.
-      state = Authenticated(updatedUser);
+      if (identical(state, currentState)) state = Authenticated(updatedUser);
 
       return fullAvatarUrl;
     } catch (e) {

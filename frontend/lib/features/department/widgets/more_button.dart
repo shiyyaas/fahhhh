@@ -89,7 +89,6 @@ class MoreButton extends StatelessWidget {
         offset: const Offset(0, 42),
         padding: EdgeInsets.zero,
         onSelected: (option) {
-          debugPrint('Selected option: $option');
           onOptionSelected?.call(option);
           onTap?.call();
         },

@@ -8,6 +8,8 @@ import '../../features/auth/models/auth_state.dart';
 // Screens
 import '../../features/auth/screens/splash_screen.dart';
 import '../../features/auth/screens/login_screen.dart';
+import '../../features/auth/screens/forgot_password_screen.dart';
+import '../../features/auth/screens/reset_password_screen.dart';
 import '../../features/navigation/screens/main_screen.dart';
 import '../../features/home/screens/home.dart';
 import '../../features/department/screens/department.dart';
@@ -51,7 +53,8 @@ final routerProvider = Provider<GoRouter>((ref) {
     redirect: (context, state) {
       final unauthenticated = ref.read(authNotifierProvider) is! Authenticated;
       final location = state.uri.path;
-      if (unauthenticated && location != '/login' && location != '/') {
+      final publicRoute = const {'/', '/login', '/forgot-password', '/reset-password'}.contains(location);
+      if (unauthenticated && !publicRoute) {
         return Uri(
           path: '/login',
           queryParameters: {'from': state.uri.toString()},
@@ -77,6 +80,17 @@ final routerProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(path: '/', builder: (context, state) => const SplashScreen()),
       GoRoute(path: '/login', builder: (context, state) => const LoginPage()),
+      GoRoute(
+        path: '/forgot-password',
+        builder: (context, state) => const ForgotPasswordScreen(),
+      ),
+      GoRoute(
+        path: '/reset-password',
+        builder: (context, state) {
+          final token = state.uri.queryParameters['token'] ?? '';
+          return ResetPasswordScreen(initialToken: token);
+        },
+      ),
       // Timetable Screen Route - outside StatefulShellRoute to hide bottom navigation bar completely
       GoRoute(
         path: '/timetable',

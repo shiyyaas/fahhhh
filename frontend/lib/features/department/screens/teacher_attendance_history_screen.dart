@@ -6,8 +6,9 @@ import 'package:fahhhh/core/theme_data/app_colors.dart';
 import 'package:fahhhh/core/theme_data/app_text_styles.dart';
 import 'package:fahhhh/core/theme_data/app_radius.dart';
 
-import 'package:flutter_riverpod/flutter_riverpod.dart'; 
-import '../../attendance/providers/attendance_provider.dart'; 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../attendance/providers/attendance_provider.dart';
+import '../../auth/providers/auth_provider.dart';
 
 /// One student's attendance for the selected day.
 class StudentAttendance {
@@ -101,9 +102,8 @@ class _TeacherAttendanceHistoryScreenState
 
   @override
   Widget build(BuildContext context) {
-    final attendanceAsync = ref.watch(
-      batchAttendanceHistoryProvider(widget.classId ?? 'default'),
-    );
+    final isHod = ref.watch(authProvider).user?.isHOD ?? false;
+    final attendanceAsync = ref.watch(batchAttendanceHistoryProvider(widget.classId ?? 'default'));
     final List<StudentAttendance> attendanceData = [];
 
     attendanceAsync.whenData((records) {
@@ -158,6 +158,16 @@ class _TeacherAttendanceHistoryScreenState
               subtitle: 'View past attendance here',
               onBack: () => context.pop(),
             ),
+            if (!isHod)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                child: Text(
+                  'Only the Head of Department can view and edit batch attendance.',
+                  style: AppTextStyles.small.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
               child: Row(
@@ -171,6 +181,7 @@ class _TeacherAttendanceHistoryScreenState
                       onTap: _pickDate,
                     ),
                   ),
+                  if (isHod) ...[
                   const SizedBox(width: 8),
                   Expanded(
                     flex: 1,
@@ -185,6 +196,7 @@ class _TeacherAttendanceHistoryScreenState
                           : () => setState(() => _isEditing = true),
                     ),
                   ),
+                  ],
                 ],
               ),
             ),

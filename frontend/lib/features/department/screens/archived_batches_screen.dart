@@ -73,8 +73,8 @@ class _ArchivedBatchesScreenState extends ConsumerState<ArchivedBatchesScreen> {
   Widget build(BuildContext context) {
     final classesAsync = ref.watch(departmentClassesProvider);
     final List<ArchivedBatch> batchesList;
-    if (classesAsync.value != null && classesAsync.value!.isNotEmpty) {
-      batchesList = classesAsync.value!
+    if (classesAsync.valueOrNull != null && classesAsync.valueOrNull!.isNotEmpty) {
+      batchesList = classesAsync.valueOrNull!
           .map(
             (c) => ArchivedBatch(
               name: c.name,

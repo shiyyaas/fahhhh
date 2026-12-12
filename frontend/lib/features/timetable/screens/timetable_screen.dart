@@ -394,8 +394,6 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
               ),
 
               const SizedBox(height: 12),
-
-              // ── HOD controls ────────────────────────────────────────────
               if (isHOD && widget.teacherName == null) ...[
                 _HodControls(
                   selectedSegment: _selectedSegment,
@@ -980,9 +978,9 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
         allowedExtensions: ['pdf', 'csv'],
       );
 
-      if (files == null || files.files.isEmpty || !mounted) return;
+      if (files.isEmpty || !mounted) return;
 
-      _showTimetablePreviewModal(files.files.first);
+      _showTimetablePreviewModal(files.first);
     } catch (e) {
       if (!mounted) return;
 
@@ -1082,11 +1080,11 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            file.size == 0
+                            file.lengthSync() == null
                                 ? "Size unavailable"
-                                : file.size >= 1024 * 1024
-                                ? "${(file.size / (1024 * 1024)).toStringAsFixed(1)} MB"
-                                : "${(file.size / 1024).toStringAsFixed(1)} KB",
+                                : file.lengthSync()! >= 1024 * 1024
+                                ? "${(file.lengthSync()! / (1024 * 1024)).toStringAsFixed(1)} MB"
+                                : "${(file.lengthSync()! / 1024).toStringAsFixed(1)} KB",
                             style: GoogleFonts.inter(
                               fontSize: 12,
                               color: AppColors.textSecondary,
@@ -1254,10 +1252,8 @@ class _HodControls extends StatelessWidget {
               Expanded(
                 child: _OutlinedDropdown(
                   label: selectedSegment == "Classes"
-                      ? (selectedSortClass ?? "Select class")
-                      : (selectedTeacher.isEmpty
-                            ? "Select teacher"
-                            : selectedTeacher),
+                      ? (selectedSortClass ?? "S2 BCA")
+                      : selectedTeacher,
                   items: selectedSegment == "Classes"
                       ? classesList
                       : teachersList,
@@ -1961,8 +1957,7 @@ class _SelectTeacherDialog extends ConsumerStatefulWidget {
   });
 
   @override
-  ConsumerState<_SelectTeacherDialog> createState() =>
-      _SelectTeacherDialogState();
+  ConsumerState<_SelectTeacherDialog> createState() => _SelectTeacherDialogState();
 }
 
 class _SelectTeacherDialogState extends ConsumerState<_SelectTeacherDialog> {
@@ -1980,19 +1975,12 @@ class _SelectTeacherDialogState extends ConsumerState<_SelectTeacherDialog> {
   @override
   Widget build(BuildContext context) {
     final teachersAsync = ref.watch(departmentTeachersProvider);
-    final teachers = teachersAsync.value ?? [];
+    final teachers = teachersAsync.valueOrNull ?? [];
 
     // Fallback list if provider is empty (though it shouldn't be if we got here)
     final teacherNames = teachers.isNotEmpty
         ? teachers.map((t) => t.name).toList()
-        : [
-            "Anju miss",
-            "Anju krishna",
-            "Anu Varghese",
-            "Rijina NM",
-            "Sheetal",
-            "Lakshmi",
-          ];
+        : ["Anju miss", "Anju krishna", "Anu Varghese", "Rijina NM", "Sheetal", "Lakshmi"];
 
     if (_selectedTeacher.isEmpty && teacherNames.isNotEmpty) {
       _selectedTeacher = teacherNames.first;

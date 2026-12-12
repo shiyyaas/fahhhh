@@ -1,6 +1,11 @@
 import 'user_role.dart';
 
 class CurrentUser {
+  /// The `User` document id returned by `POST /api/auth/login`.
+  ///
+  /// This is the authentication record, not the Student/Teacher profile.
+  /// Endpoints under `/api/students/:id` and `/api/teachers/:id` expect
+  /// [profileId] instead.
   final String? id;
   final String? profileId;
   final String? studentId;

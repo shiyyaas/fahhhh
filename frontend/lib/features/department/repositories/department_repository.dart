@@ -44,15 +44,12 @@ class DepartmentRepository {
   }
 
   Future<List<DepartmentStudent>> getStudents({String? batchId}) async {
-    final response = await _apiClient.get(ApiEndpoints.students);
-    final data = response.data;
-    if (data is! Map || data['success'] != true) {
-      throw Exception(_responseMessage(data, 'Unable to load students'));
-    }
-    if (data['students'] is! List) {
-      throw const FormatException('Invalid students response');
-    }
-    var students = (data['students'] as List)
+    final items = await _apiClient.getAllPages(
+      ApiEndpoints.students,
+      listKey: 'students',
+      errorMessage: 'Unable to load students',
+    );
+    var students = items
         .map((item) => DepartmentStudent.fromJson(item as Map<String, dynamic>))
         .toList();
     if (batchId != null && batchId.isNotEmpty) {

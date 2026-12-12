@@ -18,12 +18,26 @@ import 'support/fake_dio_adapter.dart';
 
 class _RejectingAuthRepository implements AuthRepository {
   @override
+  Future<void> forgotPassword(String email) => throw UnimplementedError();
+
+  @override
+  Future<void> resetPassword(String token, String newPassword) =>
+      throw UnimplementedError();
+
+  @override
   Future<CurrentUser> login(String email, String password) async {
     throw Exception('Invalid credentials');
   }
 }
 
 class _SuccessfulAuthRepository implements AuthRepository {
+  @override
+  Future<void> forgotPassword(String email) => throw UnimplementedError();
+
+  @override
+  Future<void> resetPassword(String token, String newPassword) =>
+      throw UnimplementedError();
+
   @override
   Future<CurrentUser> login(String email, String password) async =>
       CurrentUser(email: email, name: 'Test Student', role: UserRole.student);

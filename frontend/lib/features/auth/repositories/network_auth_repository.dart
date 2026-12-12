@@ -36,8 +36,8 @@ class NetworkAuthRepository implements AuthRepository {
       }
 
       final token = data['token'] as String?;
-      if (token != null) {
-        await _apiClient.saveSessionToken(token);
+      if (token == null || token.isEmpty) {
+        throw Exception('Login response did not include a session token');
       }
 
       final userMap = data['user'] as Map<String, dynamic>;
@@ -92,6 +92,7 @@ class NetworkAuthRepository implements AuthRepository {
                   : 'assets/images/profile.png'),
       );
 
+      await _apiClient.saveSessionToken(token);
       return currentUser;
     } on DioException catch (e) {
       if (e.response != null && e.response?.data is Map) {
@@ -109,6 +110,60 @@ class NetworkAuthRepository implements AuthRepository {
     } catch (e) {
       if (e is Exception) rethrow;
       throw Exception(e.toString());
+    }
+  }
+  @override
+  Future<void> forgotPassword(String email) async {
+    final trimmedEmail = email.trim();
+    if (trimmedEmail.isEmpty) {
+      throw Exception('Email cannot be empty');
+    }
+
+    try {
+      final response = await _apiClient.post(
+        ApiEndpoints.forgotPassword,
+        data: {'email': trimmedEmail},
+      );
+      final data = response.data;
+      if (data is! Map || data['success'] != true) {
+        throw Exception(
+          data is Map
+              ? data['message'] ?? 'Unable to send reset email'
+              : 'Invalid server response',
+        );
+      }
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      throw Exception(
+        data is Map
+            ? data['message'] ?? 'Unable to send reset email'
+            : 'Unable to reach the server',
+      );
+    }
+  }
+
+  @override
+  Future<void> resetPassword(String token, String newPassword) async {
+    try {
+      final response = await _apiClient.post(
+        ApiEndpoints.resetPassword,
+        data: {'token': token, 'newPassword': newPassword},
+      );
+      final data = response.data;
+      if (data is! Map || data['success'] != true) {
+        throw Exception(
+          data is Map
+              ? data['message'] ?? 'Unable to reset password'
+              : 'Invalid server response',
+        );
+      }
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      throw Exception(
+        data is Map
+            ? data['message'] ?? 'Unable to reset password'
+            : 'Unable to reach the server',
+      );
     }
   }
 }

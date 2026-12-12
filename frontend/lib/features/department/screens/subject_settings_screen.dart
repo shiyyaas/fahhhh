@@ -45,7 +45,7 @@ class _SubjectSettingsScreenState extends ConsumerState<SubjectSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final subjectsAsync = ref.watch(departmentSubjectsProvider);
-    final allSubjects = subjectsAsync.value ?? [];
+    final allSubjects = subjectsAsync.valueOrNull ?? [];
 
     final query = _query.trim().toLowerCase();
     final subjects = allSubjects

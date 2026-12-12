@@ -56,7 +56,6 @@ class InboxRepository {
       }
       return [];
     } catch (e) {
-      debugPrint('[InboxRepository] getNotifications error: $e');
       return [];
     }
   }
@@ -69,7 +68,6 @@ class InboxRepository {
       );
       return response.data['success'] == true;
     } catch (e) {
-      debugPrint('[InboxRepository] markAsRead error: $e');
       return false;
     }
   }
@@ -199,7 +197,6 @@ class InboxRepository {
         );
       }).toList();
     } catch (e) {
-      debugPrint('[InboxRepository] getPendingLeaves error: $e');
       return [];
     }
   }
@@ -225,7 +222,6 @@ class InboxRepository {
       );
       return response.data['success'] == true;
     } catch (e) {
-      debugPrint('[InboxRepository] approveLeave error: $e');
       return false;
     }
   }
@@ -238,7 +234,6 @@ class InboxRepository {
       );
       return response.data['success'] == true;
     } catch (e) {
-      debugPrint('[InboxRepository] rejectLeave error: $e');
       return false;
     }
   }

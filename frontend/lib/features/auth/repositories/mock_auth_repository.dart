@@ -154,4 +154,14 @@ class MockAuthRepository implements AuthRepository {
       );
     }
   }
+
+  @override
+  Future<void> forgotPassword(String email) async {
+    await Future.delayed(const Duration(milliseconds: 500));
+  }
+
+  @override
+  Future<void> resetPassword(String token, String newPassword) async {
+    await Future.delayed(const Duration(milliseconds: 500));
+  }
 }

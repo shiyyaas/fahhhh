@@ -1,3 +1,4 @@
+import 'package:go_router/go_router.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -11,7 +12,6 @@ import 'package:fahhhh/features/auth/models/auth_state.dart';
 import '../../../core/theme_data/app_colors.dart';
 import '../../../core/theme_data/app_text_styles.dart';
 import '../../../core/widgets/input_fields.dart';
-import '../../../features/auth/widgets/debug_role_selector.dart';
 
 class LoginPage extends ConsumerStatefulWidget {
   const LoginPage({super.key});
@@ -96,7 +96,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
               Align(
                 alignment: Alignment.centerRight,
                 child: TextButton(
-                  onPressed: () {},
+                  onPressed: () => context.push('/forgot-password'),
                   child: Text(
                     'Forgot password?',
                     style: AppTextStyles.small.copyWith(
@@ -130,9 +130,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                               throw Exception('Password cannot be empty');
                             }
 
-                            if (password.length < 4) {
+                            if (password.length < 8) {
                               throw Exception(
-                                'Password must be at least 4 characters',
+                                'Password must be at least 8 characters',
                               );
                             }
 
@@ -158,7 +158,6 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                               ),
                             );
 
-                            debugPrint(e.toString());
                           }
                         },
                   child: authState is Authenticating
@@ -175,30 +174,6 @@ class _LoginPageState extends ConsumerState<LoginPage> {
               ),
 
               const SizedBox(height: 40),
-
-              // Debug: show role selector in debug mode
-              if (const bool.fromEnvironment('dart.vm.product') == false)
-                TextButton(
-                  onPressed: () {
-                    showModalBottomSheet(
-                      context: context,
-                      isScrollControlled: true,
-                      backgroundColor: Colors.transparent,
-                      builder: (context) => DebugRoleSelector(
-                        onSelect: (email, password) {
-                          emailController.text = email;
-                          passwordController.text = password;
-                        },
-                      ),
-                    );
-                  },
-                  child: Text(
-                    'Debug Role Selector',
-                    style: AppTextStyles.small.copyWith(
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ),
             ],
           ),
         ),

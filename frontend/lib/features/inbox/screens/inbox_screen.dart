@@ -143,7 +143,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
 
   Future<void> _handleAccept(InboxMessage message) async {
     final authUser = ref.read(authProvider).user;
-    final profileId = authUser?.effectiveProfileId ?? authUser?.id ?? '';
+    final profileId = authUser?.id ?? authUser?.effectiveProfileId ?? '';
 
     if (_isLeaveType(message.type)) {
       final repo = ref.read(inboxRepositoryProvider);
@@ -181,15 +181,10 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
       return;
     }
 
-    setState(() {
-      _adminMessages.removeWhere((m) => m.id == message.id);
-    });
-
-    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('Swap request accepted. Timetable updated.'),
-        backgroundColor: AppColors.primary,
+        content: Text('Swap requests cannot be accepted from the app yet.'),
+        backgroundColor: AppColors.danger,
         duration: Duration(seconds: 3),
       ),
     );
@@ -197,7 +192,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
 
   Future<void> _handleReject(InboxMessage message) async {
     final authUser = ref.read(authProvider).user;
-    final profileId = authUser?.effectiveProfileId ?? authUser?.id ?? '';
+    final profileId = authUser?.id ?? authUser?.effectiveProfileId ?? '';
 
     if (_isLeaveType(message.type)) {
       final ok = await ref
@@ -228,14 +223,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
       return;
     }
 
-    setState(() {
-      _adminMessages.removeWhere((m) => m.id == message.id);
-    });
-
-    if (!mounted) return;
-    final text = message.type == InboxMessageType.studentIssueReport
-        ? 'Attendance issue rejected.'
-        : 'Swap request rejected.';
+    const text = 'Only leave requests can be rejected from the app right now.';
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(text),
@@ -449,7 +437,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
         : _teacherFilters;
 
     final authUser = ref.watch(authProvider).user;
-    final profileId = authUser?.effectiveProfileId ?? authUser?.id ?? '';
+    final profileId = authUser?.id ?? authUser?.effectiveProfileId ?? '';
     final liveLeaves = ref.watch(pendingLeavesProvider).value ?? [];
     final liveNotifications =
         ref.watch(userNotificationsProvider(profileId)).value ?? [];

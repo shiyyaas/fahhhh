@@ -38,7 +38,7 @@ class _TeacherSettingsScreenState extends ConsumerState<TeacherSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final teachersAsync = ref.watch(departmentTeachersProvider);
-    final allTeachers = teachersAsync.value ?? [];
+    final allTeachers = teachersAsync.valueOrNull ?? [];
 
     final query = _query.trim().toLowerCase();
     final teachers = allTeachers

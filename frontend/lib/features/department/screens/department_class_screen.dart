@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 //Design
+import 'package:fahhhh/core/theme_data/app_colors.dart';
 import 'package:fahhhh/core/theme_data/app_text_styles.dart';
 
 //Widgets
@@ -49,7 +50,7 @@ class _DepartmentClassScreenState extends ConsumerState<DepartmentClassScreen> {
 
   List<DepartmentSubject> get _subjects {
     final subjectsAsync = ref.watch(departmentSubjectsProvider);
-    return subjectsAsync.value ?? [];
+    return subjectsAsync.valueOrNull ?? [];
   }
 
   @override
@@ -173,7 +174,41 @@ class _StudentsViewState extends State<_StudentsView> {
 
     return Column(
       children: [
-        const AttendanceChart(),
+        AttendanceChart(
+          isComparison: true,
+          seriesList: [
+            AttendanceSeries(
+              name: 'Mathematics',
+              color: AppColors.primary,
+              data: {
+                0: [26.0, 34.0, 30.0, 38.0, 36.0, 32.0, 35.0],
+                1: [20.0, 36.0, 24.0, 18.0, 36.0, 25.0, 28.0],
+                2: [24.0, 31.0, 33.0, 28.0, 35.0, 30.0, 33.0],
+              },
+              average: 82,
+            ),
+            AttendanceSeries(
+              name: 'Physics',
+              color: AppColors.success,
+              data: {
+                0: [32.0, 28.0, 36.0, 34.0, 32.0, 40.0, 36.0],
+                1: [30.0, 28.0, 42.0, 32.0, 28.0, 39.0, 33.0],
+                2: [29.0, 32.0, 36.0, 29.0, 31.0, 37.0, 32.0],
+              },
+              average: 85,
+            ),
+            AttendanceSeries(
+              name: 'Chemistry',
+              color: AppColors.warning,
+              data: {
+                0: [22.0, 24.0, 20.0, 28.0, 26.0, 24.0, 25.0],
+                1: [20.0, 22.0, 26.0, 23.0, 24.0, 27.0, 25.0],
+                2: [21.0, 23.0, 25.0, 25.0, 24.0, 26.0, 25.0],
+              },
+              average: 74,
+            ),
+          ],
+        ),
         const SizedBox(height: 12),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 34),
@@ -289,9 +324,39 @@ class _SubjectsViewState extends State<_SubjectsView> {
         subjects.sort((a, b) => a.rollNumber.compareTo(b.rollNumber));
     }
 
+    final colors = [
+      AppColors.primary,
+      AppColors.success,
+      AppColors.warning,
+      const Color(0xFF7C4DFF),
+      const Color(0xFFFF6D00),
+      const Color(0xFF00BCD4),
+    ];
+
+    final seriesList = subjects.isNotEmpty
+        ? subjects.asMap().entries.map((entry) {
+            final idx = entry.key;
+            final s = entry.value;
+            final val = s.attendancePercent.toDouble().clamp(0.0, 100.0);
+            return AttendanceSeries(
+              name: s.name,
+              color: colors[idx % colors.length],
+              data: {
+                0: [val * 0.95, val * 0.98, val, val * 1.01, val * 0.97, val * 0.99, val],
+                1: [val * 0.96, val, val * 0.98, val * 1.01],
+                2: [val * 0.92, val * 0.95, val * 0.98, val, val * 1.01, val * 0.99],
+              },
+              average: s.attendancePercent,
+            );
+          }).toList()
+        : null;
+
     return Column(
       children: [
-        const AttendanceChart(),
+        AttendanceChart(
+          isComparison: true,
+          seriesList: seriesList,
+        ),
         const SizedBox(height: 12),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 34),
