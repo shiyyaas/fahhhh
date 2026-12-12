@@ -28,6 +28,7 @@ class AttendanceChart extends StatefulWidget {
   final ValueChanged<int>? onFilterChanged;
   final Map<int, List<double>>? customData;
   final Map<int, int>? customAverages;
+  final Map<int, List<String>>? customLabels;
   final double height;
   final EdgeInsetsGeometry? margin;
 
@@ -41,6 +42,7 @@ class AttendanceChart extends StatefulWidget {
     this.onFilterChanged,
     this.customData,
     this.customAverages,
+    this.customLabels,
     this.height = 212,
     this.margin,
     this.isComparison = false,
@@ -143,12 +145,26 @@ class _AttendanceChartState extends State<AttendanceChart>
   }
 
   @override
+  void didUpdateWidget(covariant AttendanceChart oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.isComparison &&
+        (oldWidget.customData != widget.customData ||
+            oldWidget.customAverages != widget.customAverages)) {
+      _currentValues = List<double>.from(_getDataForFilter(_selectedFilter));
+      _targetAverage = _getAttendanceAverageForFilter(_selectedFilter);
+      _activeTouchIndex = null;
+    }
+  }
+
+  @override
   void dispose() {
     _revealController.dispose();
     super.dispose();
   }
 
   List<String> get _currentXLabels {
+    final labels = widget.customLabels?[_selectedFilter];
+    if (labels != null) return labels;
     switch (_selectedFilter) {
       case 0:
         return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']; // 1w
@@ -227,6 +243,7 @@ class _AttendanceChartState extends State<AttendanceChart>
 
   @override
   Widget build(BuildContext context) {
+    final hasNoAttendance = !widget.isComparison && _currentValues.isEmpty;
     final double cardHeight = widget.isComparison ? widget.height + 32 : widget.height;
     final seriesList = widget.seriesList ?? AttendanceChart.defaultComparisonSeries;
 
@@ -257,7 +274,7 @@ class _AttendanceChartState extends State<AttendanceChart>
                   _gradientText('Average Attendance :'),
                   const SizedBox(width: 5),
                   _gradientText(
-                    '$_targetAverage%',
+                    hasNoAttendance ? '—' : '$_targetAverage%',
                     fontWeight: FontWeight.bold,
                   ),
                   const Spacer(),
@@ -278,7 +295,9 @@ class _AttendanceChartState extends State<AttendanceChart>
 
           // Chart Plot Area
           Expanded(
-            child: AnimatedBuilder(
+            child: hasNoAttendance
+                ? const Center(child: Text('No attendance records for this period.'))
+                : AnimatedBuilder(
               animation: _revealAnimation,
               builder: (context, _) {
                 return LayoutBuilder(

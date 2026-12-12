@@ -2,7 +2,11 @@ const Subject = require("../models/Subject");
 const User = require("../models/User");
 const Department = require("../models/Department");
 const Teacher = require("../models/Teacher");
+const Attendance = require("../models/Attendance");
+const Timetable = require("../models/Timetable");
 const { getDepartmentScope } = require("../utils/departmentScope");
+const { runInTransaction } = require("../utils/runTransaction");
+const { paginateQuery } = require("../utils/pagination");
 const mongoose = require("mongoose");
 
 const validateHodSubjectAssignments = async (req, departments, teachers) => {
@@ -29,7 +33,6 @@ const validateHodSubjectAssignments = async (req, departments, teachers) => {
 // Create Subject
 exports.createSubject = async (req, res) => {
     try {
-
         const {
             subjectName,
             subjectCode,
@@ -37,7 +40,8 @@ exports.createSubject = async (req, res) => {
             teachers,
             semester,
             credits
-        } = req.body;
+        } = req.body ?? {};
+
         if (!await validateHodSubjectAssignments(req, departments, teachers)) {
             return res.status(403).json({
                 success: false,
@@ -45,48 +49,63 @@ exports.createSubject = async (req, res) => {
             });
         }
 
-        const existingSubject =
-            await Subject.findOne({
-                subjectCode
-            });
-
-        if (existingSubject) {
+        if (typeof subjectName !== "string" || !subjectName.trim() ||
+            typeof subjectCode !== "string" || !subjectCode.trim()) {
             return res.status(400).json({
                 success: false,
-                message: "Subject already exists"
+                message: "Subject name and code are required"
             });
         }
 
-        const subject =
-            await Subject.create({
-                subjectName,
-                subjectCode,
-                departments,
-                teachers,
-                semester,
-                credits
-            });
+        const normalizedCode = subjectCode.trim().toUpperCase();
+        const existingSubject = await Subject.findOne({
+            subjectCode: normalizedCode
+        });
 
-        res.status(201).json({
+        if (existingSubject) {
+            return res.status(409).json({
+                success: false,
+                message: "Subject code already exists"
+            });
+        }
+
+        const subject = await Subject.create({
+            subjectName: subjectName.trim(),
+            subjectCode: normalizedCode,
+            departments,
+            teachers,
+            semester,
+            credits
+        });
+
+        return res.status(201).json({
             success: true,
             message: "Subject created successfully",
             subject
         });
-
     } catch (error) {
-
-        res.status(500).json({
+        if (error && error.code === 11000) {
+            return res.status(409).json({
+                success: false,
+                message: "Subject code already exists"
+            });
+        }
+        if (error && (error.name === "ValidationError" || error.name === "CastError")) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid subject data"
+            });
+        }
+        return res.status(500).json({
             success: false,
             message: "Internal server error"
         });
-
     }
 };
 
 // Get All Subjects
 exports.getSubjects = async (req, res) => {
     try {
-
         const scope = await getDepartmentScope(req);
         if (!scope) {
             return res.status(403).json({
@@ -96,33 +115,39 @@ exports.getSubjects = async (req, res) => {
         }
         const filter = { departments: { $in: scope.departmentIds } };
         if (scope.teacherId) filter.teachers = scope.teacherId;
-        const subjects = await Subject.find(filter)
+
+        const { items: subjects, pagination } = await paginateQuery(
+            Subject,
+            filter,
+            (query) => query
                 .populate("departments")
                 .populate({
                     path: "teachers",
                     select: "teacherName avatar"
                 })
-                .sort({ createdAt: -1 });
+                .sort({ createdAt: -1 }),
+            req.query
+        );
 
-        res.status(200).json({
+        return res.status(200).json({
             success: true,
+            page: pagination.page,
+            limit: pagination.limit,
+            total: pagination.total,
+            totalPages: pagination.totalPages,
             subjects
         });
-
     } catch (error) {
-
-        res.status(500).json({
+        return res.status(500).json({
             success: false,
             message: "Internal server error"
         });
-
     }
 };
 
 // Get Single Subject
 exports.getSubject = async (req, res) => {
     try {
-
         if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
             return res.status(400).json({
                 success: false,
@@ -142,11 +167,11 @@ exports.getSubject = async (req, res) => {
         };
         if (scope.teacherId) filter.teachers = scope.teacherId;
         const subject = await Subject.findOne(filter)
-                .populate("departments")
-                .populate({
-                    path: "teachers",
-                    select: "teacherName avatar"
-                });
+            .populate("departments")
+            .populate({
+                path: "teachers",
+                select: "teacherName avatar"
+            });
 
         if (!subject) {
             return res.status(404).json({
@@ -155,26 +180,24 @@ exports.getSubject = async (req, res) => {
             });
         }
 
-        res.status(200).json({
+        return res.status(200).json({
             success: true,
             subject
         });
-
     } catch (error) {
-
-        res.status(500).json({
+        return res.status(500).json({
             success: false,
             message: "Internal server error"
         });
-
     }
 };
 
 // Update Subject
 exports.updateSubject = async (req, res) => {
     try {
-        if (Object.hasOwn(req.body, "departments") ||
-            Object.hasOwn(req.body, "teachers")) {
+        const body = req.body ?? {};
+        if (Object.hasOwn(body, "departments") ||
+            Object.hasOwn(body, "teachers")) {
             const current = await Subject.findById(req.params.id)
                 .select("departments teachers");
             if (!current) {
@@ -183,11 +206,11 @@ exports.updateSubject = async (req, res) => {
                     message: "Subject not found"
                 });
             }
-            const departments = Object.hasOwn(req.body, "departments")
-                ? req.body.departments
+            const departments = Object.hasOwn(body, "departments")
+                ? body.departments
                 : current.departments;
-            const teachers = Object.hasOwn(req.body, "teachers")
-                ? req.body.teachers
+            const teachers = Object.hasOwn(body, "teachers")
+                ? body.teachers
                 : current.teachers;
             if (!await validateHodSubjectAssignments(req, departments, teachers)) {
                 return res.status(403).json({
@@ -197,23 +220,22 @@ exports.updateSubject = async (req, res) => {
             }
         }
 
-        const subject =
-            await Subject.findByIdAndUpdate(
-                req.params.id,
-                {
-                    $set: Object.fromEntries(
-                        ["subjectName", "subjectCode", "departments", "teachers", "semester", "credits"]
-                            .filter((field) => Object.hasOwn(req.body, field))
-                            .map((field) => [field, req.body[field]])
-                    )
-                },
-                { new: true, runValidators: true }
-            )
-                .populate("departments")
-                .populate({
-                    path: "teachers",
-                    select: "teacherName avatar"
-                });
+        const subject = await Subject.findByIdAndUpdate(
+            req.params.id,
+            {
+                $set: Object.fromEntries(
+                    ["subjectName", "subjectCode", "departments", "teachers", "semester", "credits"]
+                        .filter((field) => Object.hasOwn(body, field))
+                        .map((field) => [field, body[field]])
+                )
+            },
+            { new: true, runValidators: true }
+        )
+            .populate("departments")
+            .populate({
+                path: "teachers",
+                select: "teacherName avatar"
+            });
 
         if (!subject) {
             return res.status(404).json({
@@ -222,49 +244,72 @@ exports.updateSubject = async (req, res) => {
             });
         }
 
-        res.status(200).json({
+        return res.status(200).json({
             success: true,
             message: "Subject updated successfully",
             subject
         });
-
     } catch (error) {
-
-        res.status(500).json({
+        if (error && error.code === 11000) {
+            return res.status(409).json({
+                success: false,
+                message: "Subject code already exists"
+            });
+        }
+        if (error && (error.name === "ValidationError" || error.name === "CastError")) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid subject data"
+            });
+        }
+        return res.status(500).json({
             success: false,
             message: "Internal server error"
         });
-
     }
 };
 
 // Delete Subject
 exports.deleteSubject = async (req, res) => {
     try {
-
-        const subject =
-            await Subject.findByIdAndDelete(
-                req.params.id
+        const subject = await runInTransaction(async (session) => {
+            const opts = session ? { session } : {};
+            const attendanceCount = await Attendance.countDocuments(
+                { subject: req.params.id },
+                opts
             );
+            if (attendanceCount > 0) return { hasAttendance: true };
 
-        if (!subject) {
+            if (!await Subject.findById(req.params.id, "_id", opts)) {
+                return { notFound: true };
+            }
+
+            await Timetable.deleteMany({ subject: req.params.id }, opts);
+            const deletedSubject = await Subject.findByIdAndDelete(req.params.id, opts);
+            return deletedSubject ? { subject: deletedSubject } : { notFound: true };
+        });
+
+        if (subject.notFound) {
             return res.status(404).json({
                 success: false,
                 message: "Subject not found"
             });
         }
+        if (subject.hasAttendance) {
+            return res.status(409).json({
+                success: false,
+                message: "Cannot delete a subject with attendance records"
+            });
+        }
 
-        res.status(200).json({
+        return res.status(200).json({
             success: true,
             message: "Subject deleted successfully"
         });
-
     } catch (error) {
-
-        res.status(500).json({
+        return res.status(500).json({
             success: false,
             message: "Internal server error"
         });
-
     }
 };

@@ -11,12 +11,13 @@ import 'package:fahhhh/core/theme_data/app_text_styles.dart';
 import 'package:fahhhh/features/department/widgets/attendance_chart.dart';
 import 'package:fahhhh/features/department/widgets/app_search_bar.dart';
 import 'package:fahhhh/features/department/widgets/sort_dropdown.dart';
+
 import '../../../core/widgets/app_back_header.dart';
 import '../../../core/widgets/app_screen_scaffold.dart';
+
 import 'package:fahhhh/features/department/widgets/student_list_tile.dart';
 
 //Models
-import 'package:fahhhh/features/department/models/department_student.dart';
 import 'package:fahhhh/features/department/models/department_subject.dart';
 
 //Providers
@@ -25,6 +26,7 @@ import 'package:fahhhh/features/department/providers/department_provider.dart';
 // Packages
 import 'dart:io';
 import 'dart:typed_data';
+
 import 'package:path_provider/path_provider.dart';
 import 'package:printing/printing.dart';
 
@@ -34,12 +36,14 @@ import 'package:printing/printing.dart';
 class SubjectDetailsScreen extends ConsumerStatefulWidget {
   final String subjectName;
   final String className;
+  final String? batchId;
   final String? subjectId;
 
   const SubjectDetailsScreen({
     super.key,
     required this.subjectName,
     required this.className,
+    this.batchId,
     this.subjectId,
   });
 
@@ -61,24 +65,40 @@ class _SubjectDetailsScreenState extends ConsumerState<SubjectDetailsScreen> {
   }
 
   static const List<String> _months = [
-    'January', 'February', 'March', 'April', 'May', 'June', 'July',
-    'August', 'September', 'October', 'November', 'December',
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
   ];
-
-  List<DepartmentStudent> get _students {
-    final studentsAsync = ref.watch(departmentStudentsProvider(widget.className));
-    return studentsAsync.valueOrNull ?? [];
-  }
 
   @override
   Widget build(BuildContext context) {
-    final rawStudents = _students;
+    final studentsAsync = ref.watch(
+      departmentStudentsProvider(widget.batchId ?? widget.className),
+    );
+    final backHeader = AppBackHeader(
+      title: widget.subjectName,
+      subtitle: widget.className,
+      onBack: () => context.pop(),
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+    );
+    final rawStudents = studentsAsync.asData?.value ?? [];
     final query = _query.trim().toLowerCase();
     final students = rawStudents
-        .where((s) =>
-            query.isEmpty ||
-            s.name.toLowerCase().contains(query) ||
-            s.rollNumber.toLowerCase().contains(query))
+        .where(
+          (s) =>
+              query.isEmpty ||
+              s.name.toLowerCase().contains(query) ||
+              s.rollNumber.toLowerCase().contains(query),
+        )
         .toList();
 
     switch (_sortOption) {
@@ -98,12 +118,7 @@ class _SubjectDetailsScreenState extends ConsumerState<SubjectDetailsScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const SizedBox(height: 8),
-              AppBackHeader(
-                title: widget.subjectName,
-                subtitle: widget.className,
-                onBack: () => context.pop(),
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-              ),
+              backHeader,
               const SizedBox(height: 10),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 29),
@@ -115,12 +130,10 @@ class _SubjectDetailsScreenState extends ConsumerState<SubjectDetailsScreen> {
               const SizedBox(height: 8),
               _MonthSelector(
                 month: _months[_month - 1],
-                onPrevious: () => setState(
-                  () => _month = _month > 1 ? _month - 1 : 12,
-                ),
-                onNext: () => setState(
-                  () => _month = _month < 12 ? _month + 1 : 1,
-                ),
+                onPrevious: () =>
+                    setState(() => _month = _month > 1 ? _month - 1 : 12),
+                onNext: () =>
+                    setState(() => _month = _month < 12 ? _month + 1 : 1),
               ),
               const SizedBox(height: 14),
               const AttendanceChart(),
@@ -157,6 +170,35 @@ class _SubjectDetailsScreenState extends ConsumerState<SubjectDetailsScreen> {
                 ),
               ),
               const SizedBox(height: 6),
+              if (studentsAsync.isLoading)
+                const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (studentsAsync.hasError)
+                Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Center(
+                    child: Column(
+                      children: [
+                        const Text('Unable to load students.'),
+                        TextButton(
+                          onPressed: () => ref.invalidate(
+                            departmentStudentsProvider(
+                              widget.batchId ?? widget.className,
+                            ),
+                          ),
+                          child: const Text('Retry'),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              else if (students.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(child: Text('No students found.')),
+                ),
               for (final student in students)
                 StudentListTile(
                   student: student,
@@ -177,11 +219,17 @@ class _SubjectDetailsScreenState extends ConsumerState<SubjectDetailsScreen> {
     );
   }
 
-  Future<void> _handleAction(BuildContext context, WidgetRef ref, {required bool isPreview}) async {
+  Future<void> _handleAction(
+    BuildContext context,
+    WidgetRef ref, {
+    required bool isPreview,
+  }) async {
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (context) => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
+      builder: (context) => const Center(
+        child: CircularProgressIndicator(color: AppColors.primary),
+      ),
     );
 
     try {
@@ -193,7 +241,13 @@ class _SubjectDetailsScreenState extends ConsumerState<SubjectDetailsScreen> {
         final subjects = await repo.getSubjects();
         final matchingSubject = subjects.firstWhere(
           (s) => s.name.toLowerCase() == widget.subjectName.toLowerCase(),
-          orElse: () => const DepartmentSubject(id: '', name: '', teacher: '', rollNumber: '', attendancePercent: 0),
+          orElse: () => const DepartmentSubject(
+            id: '',
+            name: '',
+            teacher: '',
+            rollNumber: '',
+            attendancePercent: 0,
+          ),
         );
         subjectId = matchingSubject.id;
       }
@@ -202,7 +256,8 @@ class _SubjectDetailsScreenState extends ConsumerState<SubjectDetailsScreen> {
         throw Exception('Subject ID not found for ${widget.subjectName}');
       }
 
-      final bytes = await repo.getSubjectReportPdfBytes(subjectId);
+      final batchId = await repo.resolveBatchId(widget.batchId ?? widget.className);
+      final bytes = await repo.getSubjectReportPdfBytes(subjectId, batchId: batchId);
 
       if (!context.mounted) return;
       Navigator.pop(context); // pop loading
@@ -257,17 +312,25 @@ class _SubjectDetailsScreenState extends ConsumerState<SubjectDetailsScreen> {
                       children: [
                         Text(
                           'Subject Attendance Preview',
-                          style: AppTextStyles.heading.copyWith(fontSize: 18, fontWeight: FontWeight.w700),
+                          style: AppTextStyles.heading.copyWith(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           '${widget.subjectName} · ${widget.className}',
-                          style: AppTextStyles.small.copyWith(color: AppColors.textSecondary),
+                          style: AppTextStyles.small.copyWith(
+                            color: AppColors.textSecondary,
+                          ),
                         ),
                       ],
                     ),
                     IconButton(
-                      icon: const Icon(Icons.close, color: AppColors.headingText),
+                      icon: const Icon(
+                        Icons.close,
+                        color: AppColors.headingText,
+                      ),
                       onPressed: () => Navigator.pop(context),
                     ),
                   ],
@@ -302,18 +365,28 @@ class _SubjectDetailsScreenState extends ConsumerState<SubjectDetailsScreen> {
                       backgroundColor: AppColors.primary,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(AppRadius.medium),
-                        side: const BorderSide(color: AppColors.outline, width: 1),
+                        side: const BorderSide(
+                          color: AppColors.outline,
+                          width: 1,
+                        ),
                       ),
                     ),
                     onPressed: () => _downloadPdf(context, bytes),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const Icon(Icons.file_download_outlined, color: Colors.white, size: 20),
+                        const Icon(
+                          Icons.file_download_outlined,
+                          color: Colors.white,
+                          size: 20,
+                        ),
                         const SizedBox(width: 8),
                         Text(
                           'Download PDF',
-                          style: AppTextStyles.heading.copyWith(color: Colors.white, fontSize: 15),
+                          style: AppTextStyles.heading.copyWith(
+                            color: Colors.white,
+                            fontSize: 15,
+                          ),
                         ),
                       ],
                     ),
@@ -330,7 +403,8 @@ class _SubjectDetailsScreenState extends ConsumerState<SubjectDetailsScreen> {
   Future<void> _downloadPdf(BuildContext context, Uint8List bytes) async {
     try {
       final dir = await getApplicationDocumentsDirectory();
-      final fileName = '${widget.subjectName.replaceAll(' ', '_')}_attendance.pdf';
+      final fileName =
+          '${widget.subjectName.replaceAll(' ', '_')}_attendance.pdf';
       final file = File('${dir.path}/$fileName');
       await file.writeAsBytes(bytes);
 
@@ -345,7 +419,10 @@ class _SubjectDetailsScreenState extends ConsumerState<SubjectDetailsScreen> {
     } catch (e) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Download error: $e'), backgroundColor: AppColors.danger),
+        SnackBar(
+          content: Text('Download error: $e'),
+          backgroundColor: AppColors.danger,
+        ),
       );
     }
   }
@@ -417,7 +494,12 @@ class _PreviewDownloadRow extends StatelessWidget {
   final VoidCallback? onDownload;
   const _PreviewDownloadRow({this.onPreview, this.onDownload});
 
-  Widget _button(BuildContext context, String label, {VoidCallback? onTap, required IconData icon}) {
+  Widget _button(
+    BuildContext context,
+    String label, {
+    VoidCallback? onTap,
+    required IconData icon,
+  }) {
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -460,11 +542,21 @@ class _PreviewDownloadRow extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: _button(context, 'Show Preview', onTap: onPreview, icon: Icons.visibility_outlined),
+            child: _button(
+              context,
+              'Show Preview',
+              onTap: onPreview,
+              icon: Icons.visibility_outlined,
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
-            child: _button(context, 'Download', onTap: onDownload, icon: Icons.file_download_outlined),
+            child: _button(
+              context,
+              'Download',
+              onTap: onDownload,
+              icon: Icons.file_download_outlined,
+            ),
           ),
         ],
       ),

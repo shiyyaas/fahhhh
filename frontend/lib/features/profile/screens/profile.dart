@@ -32,9 +32,7 @@ class Profile extends ConsumerWidget {
     // Fallback if not authenticated
     if (user == null) {
       return const Scaffold(
-        body: Center(
-          child: Text('No authenticated user session found.'),
-        ),
+        body: Center(child: Text('No authenticated user session found.')),
       );
     }
 
@@ -47,13 +45,15 @@ class Profile extends ConsumerWidget {
         ? (user.isHOD ? "Head Of Department" : "Assistant Professor")
         : (user.className ?? "S2 BCA");
     final String identifier = isTeacher
-        ? (user.assignedClassId != null ? 'TCH2024-${user.assignedClassId.hashCode % 1000}' : 'TCH2024-012')
+        ? (user.assignedClassId != null
+              ? 'TCH2024-${user.assignedClassId.hashCode % 1000}'
+              : 'TCH2024-012')
         : (user.rollNumber ?? '21/BCA/04');
     final String department =
         user.departmentId ?? "Department of Computer Science";
     final String email = user.email;
     final String phone = user.phone.isEmpty ? '—' : user.phone;
-    final String classText = user.assignedClassId ?? user.className ?? 'S2 BCA';
+    final String classText = user.assignedClassName ?? user.className ?? 'S2 BCA';
 
     // Fetch subjects from backend departmentSubjectsProvider
     final subjectsAsync = ref.watch(departmentSubjectsProvider);
@@ -96,7 +96,10 @@ class Profile extends ConsumerWidget {
             children: [
               // Header title matching teacher/student profile screens
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
                 child: Row(
                   children: [
                     const SizedBox(width: 8),
@@ -187,7 +190,11 @@ class Profile extends ConsumerWidget {
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            const Icon(Icons.edit, size: 16, color: AppColors.headingText),
+                            const Icon(
+                              Icons.edit,
+                              size: 16,
+                              color: AppColors.headingText,
+                            ),
                             const SizedBox(width: 8),
                             Text(
                               'Edit Profile',
@@ -206,9 +213,21 @@ class Profile extends ConsumerWidget {
                     // DETAILS CARD 1
                     _InfoCard(
                       items: [
-                        _InfoItem(icon: Icons.mail_outline_rounded, label: 'Email', value: email),
-                        _InfoItem(icon: Icons.phone_outlined, label: 'Phone', value: phone),
-                        _InfoItem(icon: Icons.business_outlined, label: 'Department', value: department),
+                        _InfoItem(
+                          icon: Icons.mail_outline_rounded,
+                          label: 'Email',
+                          value: email,
+                        ),
+                        _InfoItem(
+                          icon: Icons.phone_outlined,
+                          label: 'Phone',
+                          value: phone,
+                        ),
+                        _InfoItem(
+                          icon: Icons.business_outlined,
+                          label: 'Department',
+                          value: department,
+                        ),
                       ],
                     ),
                     const SizedBox(height: 16),
@@ -216,8 +235,16 @@ class Profile extends ConsumerWidget {
                     // DETAILS CARD 2
                     _InfoCard(
                       items: [
-                        _InfoItem(icon: Icons.groups_outlined, label: 'Class', value: classText),
-                        _InfoItem(icon: Icons.book_outlined, label: 'Subjects', value: subjectsText),
+                        _InfoItem(
+                          icon: Icons.groups_outlined,
+                          label: 'Class',
+                          value: classText,
+                        ),
+                        _InfoItem(
+                          icon: Icons.book_outlined,
+                          label: 'Subjects',
+                          value: subjectsText,
+                        ),
                         _InfoItem(
                           icon: Icons.calendar_today_outlined,
                           label: 'Semester',
@@ -237,13 +264,21 @@ class Profile extends ConsumerWidget {
                     _InfoCard(
                       items: [
                         _InfoItem(
-                          icon: isTeacher ? Icons.access_time_outlined : Icons.calendar_month_rounded,
-                          label: isTeacher ? 'Timetable Settings' : 'Attendance History',
+                          icon: isTeacher
+                              ? Icons.access_time_outlined
+                              : Icons.calendar_month_rounded,
+                          label: isTeacher
+                              ? 'Timetable Settings'
+                              : 'Attendance History',
                           value: '',
                           showArrow: true,
                           onTap: () {
                             if (!context.mounted) return;
-                            context.push(isTeacher ? '/timetable?mode=teacher' : '/attendance-history');
+                            context.push(
+                              isTeacher
+                                  ? '/timetable?mode=teacher'
+                                  : '/attendance-history',
+                            );
                           },
                         ),
                         _InfoItem(
@@ -253,7 +288,10 @@ class Profile extends ConsumerWidget {
                           showSwitch: true,
                           switchValue: notificationsEnabled,
                           onSwitchChanged: (value) {
-                            ref.read(notificationsEnabledProvider.notifier).state = value;
+                            ref
+                                    .read(notificationsEnabledProvider.notifier)
+                                    .state =
+                                value;
                           },
                         ),
                         _InfoItem(
@@ -280,7 +318,22 @@ class Profile extends ConsumerWidget {
                     BlueBtn(
                       text: "Logout",
                       onPressed: () async {
-                        await ref.read(authNotifierProvider.notifier).logout();
+                        final messenger = ScaffoldMessenger.of(context);
+                        try {
+                          await ref
+                              .read(authNotifierProvider.notifier)
+                              .logout();
+                        } catch (error, stackTrace) {
+                          debugPrint('Secure session cleanup failed: ${error.runtimeType}');
+                          debugPrintStack(stackTrace: stackTrace);
+                          messenger.showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Signed out. Secure token removal failed.',
+                              ),
+                            ),
+                          );
+                        }
                         if (!context.mounted) return;
                         context.go('/login');
                       },
@@ -355,7 +408,10 @@ class _InfoCard extends StatelessWidget {
                 onTap: item.onTap,
                 borderRadius: BorderRadius.circular(AppRadius.card),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 14,
+                  ),
                   child: Row(
                     children: [
                       Container(
@@ -419,14 +475,15 @@ class _InfoCard extends StatelessWidget {
                           onChanged: item.onSwitchChanged,
                           activeThumbColor: AppColors.primary,
                           inactiveThumbColor: AppColors.smallText,
-                          inactiveTrackColor: AppColors.outline.withValues(alpha: 0.4),
+                          inactiveTrackColor: AppColors.outline.withValues(
+                            alpha: 0.4,
+                          ),
                         ),
                     ],
                   ),
                 ),
               ),
-              if (!isLast)
-                const Divider(height: 1, color: Color(0xFFF3F4F6)),
+              if (!isLast) const Divider(height: 1, color: Color(0xFFF3F4F6)),
             ],
           );
         }),

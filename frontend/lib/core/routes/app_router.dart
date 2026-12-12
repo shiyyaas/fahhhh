@@ -2,6 +2,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/auth/providers/auth_provider.dart';
+import '../../features/auth/models/auth_state.dart';
+
 // Screens
 import '../../features/auth/screens/splash_screen.dart';
 import '../../features/auth/screens/login_screen.dart';
@@ -37,45 +40,47 @@ import '../../features/profile/models/student_profile.dart';
 import '../../features/my_subjects/screens/student_subject_detail_screen.dart';
 import '../../features/department/screens/teacher_attendance_history_screen.dart';
 import '../../features/profile/screens/attendance_history_screen.dart';
-import '../../features/auth/providers/auth_provider.dart';
-
-/// Rebuilds the router when the session changes so [GoRouter.redirect] runs
-/// again after login, logout and token expiry.
-class _AuthRefreshNotifier extends ChangeNotifier {
-  _AuthRefreshNotifier(Ref ref) {
-    ref.listen(authNotifierProvider, (previous, next) => notifyListeners());
-  }
-}
 
 final routerProvider = Provider<GoRouter>((ref) {
-  final refreshNotifier = _AuthRefreshNotifier(ref);
-  ref.onDispose(refreshNotifier.dispose);
-
-  return GoRouter(
+  final authChanges = ValueNotifier<AuthState>(ref.read(authNotifierProvider));
+  ref.listen<AuthState>(
+    authNotifierProvider,
+    (_, next) => authChanges.value = next,
+  );
+  final router = GoRouter(
     initialLocation: '/',
-    refreshListenable: refreshNotifier,
+    refreshListenable: authChanges,
     redirect: (context, state) {
-      final isAuthenticated = ref.read(authNotifierProvider).isLoggedIn;
-      final location = state.matchedLocation;
-      // Splash picks its own destination, and password recovery must stay
-      // reachable while signed out.
-      final isPublic = location == '/' ||
-          location == '/login' ||
-          location == '/forgot-password' ||
-          location == '/reset-password';
-
-      if (!isAuthenticated) return isPublic ? null : '/login';
-      return location == '/login' ? '/home' : null;
+      final unauthenticated = ref.read(authNotifierProvider) is! Authenticated;
+      final location = state.uri.path;
+      final publicRoute = const {'/', '/login', '/forgot-password', '/reset-password'}.contains(location);
+      if (unauthenticated && !publicRoute) {
+        return Uri(
+          path: '/login',
+          queryParameters: {'from': state.uri.toString()},
+        ).toString();
+      }
+      if (!unauthenticated && location == '/login') {
+        final from = state.uri.queryParameters['from'];
+        final target = from == null ? null : Uri.tryParse(from);
+        if (target != null &&
+            !target.hasScheme &&
+            !target.hasAuthority &&
+            target.path.startsWith('/') &&
+            !target.path.startsWith('//') &&
+            !target.path.contains(r'\') &&
+            target.path != '/' &&
+            target.path != '/login' &&
+            target.path != '/teacher-profile') {
+          return target.toString();
+        }
+        return '/home';
+      }
+      return null;
     },
     routes: [
-      GoRoute(
-        path: '/',
-        builder: (context, state) => const SplashScreen(),
-      ),
-      GoRoute(
-        path: '/login',
-        builder: (context, state) => const LoginPage(),
-      ),
+      GoRoute(path: '/', builder: (context, state) => const SplashScreen()),
+      GoRoute(path: '/login', builder: (context, state) => const LoginPage()),
       GoRoute(
         path: '/forgot-password',
         builder: (context, state) => const ForgotPasswordScreen(),
@@ -97,7 +102,9 @@ final routerProvider = Provider<GoRouter>((ref) {
           return TimetableScreen(
             forceTeacherMode: mode == 'teacher',
             classId: classId != null ? Uri.decodeComponent(classId) : null,
-            teacherName: teacherName != null ? Uri.decodeComponent(teacherName) : null,
+            teacherName: teacherName != null
+                ? Uri.decodeComponent(teacherName)
+                : null,
           );
         },
       ),
@@ -122,7 +129,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/department-class/:classId',
         builder: (context, state) {
           final classId = state.pathParameters['classId']!;
-          return DepartmentClassScreen(classId: Uri.decodeComponent(classId));
+          final decodedClassId = Uri.decodeComponent(classId);
+          return DepartmentClassScreen(
+            classId: decodedClassId,
+            className: state.uri.queryParameters['name'] ?? decodedClassId,
+          );
         },
       ),
       // Subject Details Route - outside StatefulShellRoute to hide bottom navigation bar completely
@@ -130,12 +141,16 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/subject-details/:subjectName/:className',
         builder: (context, state) {
           final subjectName = Uri.decodeComponent(
-              state.pathParameters['subjectName']!);
+            state.pathParameters['subjectName']!,
+          );
           final className = Uri.decodeComponent(
-              state.pathParameters['className']!);
+            state.pathParameters['className']!,
+          );
           return SubjectDetailsScreen(
             subjectName: subjectName,
             className: className,
+            batchId: state.uri.queryParameters['batchId'],
+            subjectId: state.uri.queryParameters['id'],
           );
         },
       ),
@@ -145,21 +160,26 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/subject-classes/:subjectName',
         builder: (context, state) {
           final subjectName = Uri.decodeComponent(
-              state.pathParameters['subjectName']!);
-          return SubjectClassListsScreen(subjectName: subjectName);
+            state.pathParameters['subjectName']!,
+          );
+          return SubjectClassListsScreen(
+            subjectName: subjectName,
+            subjectId: state.uri.queryParameters['id'],
+          );
         },
       ),
       // Inbox Route - outside StatefulShellRoute to hide bottom navigation bar completely
-      GoRoute(
-        path: '/inbox',
-        builder: (context, state) => const InboxScreen(),
-      ),
+      GoRoute(path: '/inbox', builder: (context, state) => const InboxScreen()),
       // Student Profile Route - pushed from a student card, hides bottom nav
       GoRoute(
         path: '/student-profile/:className/:rollNumber/:name',
         builder: (context, state) {
-          final className = Uri.decodeComponent(state.pathParameters['className']!);
-          final rollNumber = Uri.decodeComponent(state.pathParameters['rollNumber']!);
+          final className = Uri.decodeComponent(
+            state.pathParameters['className']!,
+          );
+          final rollNumber = Uri.decodeComponent(
+            state.pathParameters['rollNumber']!,
+          );
           final name = Uri.decodeComponent(state.pathParameters['name']!);
           final imageUrl = state.uri.queryParameters['avatar'];
           return StudentProfileScreen(
@@ -176,13 +196,16 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/student-subject-details/:subjectName/:teacherName',
         builder: (context, state) {
-          final subjectName =
-              Uri.decodeComponent(state.pathParameters['subjectName']!);
-          final teacherName =
-              Uri.decodeComponent(state.pathParameters['teacherName']!);
+          final subjectName = Uri.decodeComponent(
+            state.pathParameters['subjectName']!,
+          );
+          final teacherName = Uri.decodeComponent(
+            state.pathParameters['teacherName']!,
+          );
           return StudentSubjectDetailScreen(
             subjectName: subjectName,
             teacherName: teacherName,
+            subjectId: state.uri.queryParameters['id'],
           );
         },
       ),
@@ -204,7 +227,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       // Generate Report Route - class attendance report with per-student %
       GoRoute(
         path: '/generate-report',
-        builder: (context, state) => const GenerateReportScreen(),
+        builder: (context, state) =>
+            GenerateReportScreen(classId: state.uri.queryParameters['classId']),
       ),
       // Teacher Profile Route - Figma node 1651:11914, hides bottom nav
       GoRoute(
@@ -228,7 +252,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/archived-batch-semesters/:batchName',
         builder: (context, state) {
-          final batchName = Uri.decodeComponent(state.pathParameters['batchName']!);
+          final batchName = Uri.decodeComponent(
+            state.pathParameters['batchName']!,
+          );
           return ArchivedSemesterSelectionScreen(batchName: batchName);
         },
       ),
@@ -255,7 +281,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/student-details/:rollNumber/:name',
         builder: (context, state) {
-          final rollNumber = Uri.decodeComponent(state.pathParameters['rollNumber']!);
+          final rollNumber = Uri.decodeComponent(
+            state.pathParameters['rollNumber']!,
+          );
           final name = Uri.decodeComponent(state.pathParameters['name']!);
           return StudentDetailsScreen(rollNumber: rollNumber, name: name);
         },
@@ -271,8 +299,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) {
           final name = Uri.decodeComponent(state.pathParameters['name']!);
           final teacher = Uri.decodeComponent(state.pathParameters['teacher']!);
-          final rollNumber = Uri.decodeComponent(state.pathParameters['rollNumber']!);
-          return SubjectSettingsDetailsScreen(name: name, teacher: teacher, rollNumber: rollNumber);
+          final rollNumber = Uri.decodeComponent(
+            state.pathParameters['rollNumber']!,
+          );
+          return SubjectSettingsDetailsScreen(
+            name: name,
+            teacher: teacher,
+            rollNumber: rollNumber,
+          );
         },
       ),
       StatefulShellRoute.indexedStack(
@@ -282,10 +316,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         branches: [
           StatefulShellBranch(
             routes: [
-              GoRoute(
-                path: '/home',
-                builder: (context, state) => const Home(),
-              ),
+              GoRoute(path: '/home', builder: (context, state) => const Home()),
             ],
           ),
           StatefulShellBranch(
@@ -330,4 +361,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
     ],
   );
+  ref.onDispose(() {
+    router.dispose();
+    authChanges.dispose();
+  });
+  return router;
 });

@@ -1,3 +1,4 @@
+import 'package:fahhhh/features/department/widgets/roster_error_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -24,6 +25,7 @@ import 'package:fahhhh/features/department/providers/department_provider.dart';
 
 //Widgets
 import 'package:fahhhh/features/department/widgets/subject_list_tile.dart';
+
 import '../../../core/widgets/app_back_header.dart';
 import '../../../core/widgets/app_screen_scaffold.dart';
 
@@ -31,8 +33,13 @@ import '../../../core/widgets/app_screen_scaffold.dart';
 /// Opened by pushing to /department-class/:classId (hides bottom nav).
 class DepartmentClassScreen extends ConsumerStatefulWidget {
   final String classId;
+  final String className;
 
-  const DepartmentClassScreen({super.key, required this.classId});
+  const DepartmentClassScreen({
+    super.key,
+    required this.classId,
+    required this.className,
+  });
 
   @override
   ConsumerState<DepartmentClassScreen> createState() =>
@@ -42,13 +49,6 @@ class DepartmentClassScreen extends ConsumerStatefulWidget {
 class _DepartmentClassScreenState extends ConsumerState<DepartmentClassScreen> {
   int _selectedTab = 0;
 
-
-
-  List<DepartmentStudent> get _students {
-    final studentsAsync = ref.watch(departmentStudentsProvider(widget.classId));
-    return studentsAsync.valueOrNull ?? [];
-  }
-
   List<DepartmentSubject> get _subjects {
     final subjectsAsync = ref.watch(departmentSubjectsProvider);
     return subjectsAsync.valueOrNull ?? [];
@@ -56,49 +56,60 @@ class _DepartmentClassScreenState extends ConsumerState<DepartmentClassScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final studentsAsync = ref.watch(departmentStudentsProvider(widget.classId));
     return Scaffold(
       body: AppScreenScaffold(
         child: Column(
-            children: [
-              const SizedBox(height: 8),
-              AppBackHeader(
-                title: widget.classId,
-                subtitle: 'Department of Computer Science',
-                onBack: () => context.pop(),
-                trailing: MoreButton(
-                  pageType: HeaderPageType.myClass,
-                  selectedSegmentIndex: _selectedTab,
-                  onOptionSelected: (option) {
-                    final route = HeaderMenuConfig.routeFor(
-                      option,
-                      pageType: HeaderPageType.myClass,
-                    );
-                    if (route != null && context.mounted) {
-                      context.push(route);
-                    }
-                  },
-                ),
-                padding: const EdgeInsets.symmetric(horizontal: 26),
+          children: [
+            const SizedBox(height: 8),
+            AppBackHeader(
+              title: widget.className,
+              subtitle: 'Department of Computer Science',
+              onBack: () => context.pop(),
+              trailing: MoreButton(
+                pageType: HeaderPageType.myClass,
+                selectedSegmentIndex: _selectedTab,
+                onOptionSelected: (option) {
+                  final route = HeaderMenuConfig.routeFor(
+                    option,
+                    pageType: HeaderPageType.myClass,
+                    classId: widget.classId,
+                  );
+                  if (route != null && context.mounted) {
+                    context.push(route);
+                  }
+                },
               ),
-              const SizedBox(height: 14),
-              SegmentedToggle(
-                labels: const ['Students', 'Subjects'],
-                selectedIndex: _selectedTab,
-                onChanged: (index) => setState(() => _selectedTab = index),
-              ),
-              const SizedBox(height: 14),
-              Expanded(
-                child: _selectedTab == 0
-                    ? _StudentsView(
-                        students: _students,
-                        classId: widget.classId,
-                      )
-                    : _SubjectsView(
-                        subjects: _subjects,
-                        classId: widget.classId,
+              padding: const EdgeInsets.symmetric(horizontal: 26),
+            ),
+            const SizedBox(height: 14),
+            SegmentedToggle(
+              labels: const ['Students', 'Subjects'],
+              selectedIndex: _selectedTab,
+              onChanged: (index) => setState(() => _selectedTab = index),
+            ),
+            const SizedBox(height: 14),
+            Expanded(
+              child: _selectedTab == 0
+                  ? studentsAsync.when(
+                      loading: () =>
+                          const Center(child: CircularProgressIndicator()),
+                      error: (_, _) => RosterErrorView(
+                        message: 'Unable to load class roster.',
+                        onRetry: () => ref.invalidate(departmentStudentsProvider(widget.classId)),
                       ),
-              ),
-            ],
+                      data: (students) => _StudentsView(
+                        students: students,
+                        className: widget.className,
+                      ),
+                    )
+                  : _SubjectsView(
+                      subjects: _subjects,
+                      classId: widget.classId,
+                      className: widget.className,
+                    ),
+            ),
+          ],
         ),
       ),
     );
@@ -107,8 +118,8 @@ class _DepartmentClassScreenState extends ConsumerState<DepartmentClassScreen> {
 
 class _StudentsView extends StatefulWidget {
   final List<DepartmentStudent> students;
-  final String classId;
-  const _StudentsView({required this.students, required this.classId});
+  final String className;
+  const _StudentsView({required this.students, required this.className});
 
   @override
   State<_StudentsView> createState() => _StudentsViewState();
@@ -129,10 +140,12 @@ class _StudentsViewState extends State<_StudentsView> {
   Widget build(BuildContext context) {
     final query = _query.trim().toLowerCase();
     final students = widget.students
-        .where((s) =>
-            query.isEmpty ||
-            s.name.toLowerCase().contains(query) ||
-            s.rollNumber.toLowerCase().contains(query))
+        .where(
+          (s) =>
+              query.isEmpty ||
+              s.name.toLowerCase().contains(query) ||
+              s.rollNumber.toLowerCase().contains(query),
+        )
         .toList();
 
     switch (_sortOption) {
@@ -213,25 +226,33 @@ class _StudentsViewState extends State<_StudentsView> {
         ),
         const SizedBox(height: 6),
         Expanded(
-          child: ListView.builder(
-            padding: const EdgeInsets.only(bottom: 30),
-            itemCount: students.length,
-            itemBuilder: (context, index) {
-              final student = students[index];
-              return StudentListTile(
-                student: student,
-                onTap: () {
-                  if (!context.mounted) return;
-                  context.push(
-                    '/student-profile/${Uri.encodeComponent(widget.classId)}/'
-                    '${Uri.encodeComponent(student.rollNumber)}/'
-                    '${Uri.encodeComponent(student.name)}'
-                    '?avatar=${Uri.encodeComponent(student.avatar ?? '')}',
-                  );
-                },
-              );
-            },
-          ),
+          child: students.isEmpty
+              ? Center(
+                  child: Text(
+                    widget.students.isEmpty
+                        ? 'No students found for this class.'
+                        : 'No students match your search.',
+                  ),
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.only(bottom: 30),
+                  itemCount: students.length,
+                  itemBuilder: (context, index) {
+                    final student = students[index];
+                    return StudentListTile(
+                      student: student,
+                      onTap: () {
+                        if (!context.mounted) return;
+                        context.push(
+                          '/student-profile/${Uri.encodeComponent(widget.className)}/'
+                          '${Uri.encodeComponent(student.rollNumber)}/'
+                          '${Uri.encodeComponent(student.name)}'
+                          '?avatar=${Uri.encodeComponent(student.avatar ?? '')}',
+                        );
+                      },
+                    );
+                  },
+                ),
         ),
       ],
     );
@@ -241,7 +262,12 @@ class _StudentsViewState extends State<_StudentsView> {
 class _SubjectsView extends StatefulWidget {
   final List<DepartmentSubject> subjects;
   final String classId;
-  const _SubjectsView({required this.subjects, required this.classId});
+  final String className;
+  const _SubjectsView({
+    required this.subjects,
+    required this.classId,
+    required this.className,
+  });
 
   @override
   State<_SubjectsView> createState() => _SubjectsViewState();
@@ -262,17 +288,23 @@ class _SubjectsViewState extends State<_SubjectsView> {
   Widget build(BuildContext context) {
     final query = _query.trim().toLowerCase();
     final subjects = widget.subjects
-        .where((s) =>
-            query.isEmpty ||
-            s.name.toLowerCase().contains(query) ||
-            s.teacher.toLowerCase().contains(query))
+        .where(
+          (s) =>
+              query.isEmpty ||
+              s.name.toLowerCase().contains(query) ||
+              s.teacher.toLowerCase().contains(query),
+        )
         .toList();
 
     switch (_sortOption) {
       case 'Highest':
-        subjects.sort((a, b) => b.attendancePercent.compareTo(a.attendancePercent));
+        subjects.sort(
+          (a, b) => b.attendancePercent.compareTo(a.attendancePercent),
+        );
       case 'Lowest':
-        subjects.sort((a, b) => a.attendancePercent.compareTo(b.attendancePercent));
+        subjects.sort(
+          (a, b) => a.attendancePercent.compareTo(b.attendancePercent),
+        );
       default: // 'Roll No'
         subjects.sort((a, b) => a.rollNumber.compareTo(b.rollNumber));
     }
@@ -352,7 +384,10 @@ class _SubjectsViewState extends State<_SubjectsView> {
                 onTap: () {
                   if (!context.mounted) return;
                   context.push(
-                    '/subject-details/${Uri.encodeComponent(subject.name)}/${Uri.encodeComponent(widget.classId)}',
+                    '/subject-details/${Uri.encodeComponent(subject.name)}/'
+                    '${Uri.encodeComponent(widget.className)}'
+                    '?batchId=${Uri.encodeComponent(widget.classId)}'
+                    '&id=${Uri.encodeComponent(subject.id ?? "")}',
                   );
                 },
               );

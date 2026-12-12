@@ -90,7 +90,13 @@ class TeacherSubjectCard extends StatelessWidget {
                   _SegmentedBar(filledCount: periodFilled),
                   const SizedBox(height: 2),
                   const _LabelsRow(
-                    labels: ['Period 1', 'Period 2', 'Period 3', 'Period 4', 'Period 5'],
+                    labels: [
+                      'Period 1',
+                      'Period 2',
+                      'Period 3',
+                      'Period 4',
+                      'Period 5',
+                    ],
                   ),
                   const SizedBox(height: 3),
                   // Overall progress bar
@@ -179,11 +185,7 @@ class _StatusPill extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 4),
-          const Icon(
-            Icons.insights_outlined,
-            color: Colors.white70,
-            size: 12,
-          ),
+          const Icon(Icons.insights_outlined, color: Colors.white70, size: 12),
         ],
       ),
     );
@@ -234,7 +236,9 @@ class _ProgressBar extends StatelessWidget {
             FractionallySizedBox(
               alignment: Alignment.centerLeft,
               widthFactor: fill.clamp(0.0, 1.0),
-              child: Container(color: AppColors.surface.withValues(alpha: 0.85)),
+              child: Container(
+                color: AppColors.surface.withValues(alpha: 0.85),
+              ),
             ),
           ],
         ),

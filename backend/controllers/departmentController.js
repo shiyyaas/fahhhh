@@ -1,62 +1,85 @@
 const Department = require("../models/Department");
 const User = require("../models/User");
+const Teacher = require("../models/Teacher");
+const Batch = require("../models/Batch");
+const Student = require("../models/Student");
+const Subject = require("../models/Subject");
 const mongoose = require("mongoose");
 const { getDepartmentScope } = require("../utils/departmentScope");
 
-// Create Department
+// Create Department (initializes the HOD's own department document if not yet created)
 exports.createDepartment = async (req, res) => {
     try {
-
         const {
             departmentName,
             departmentCode,
             hodName
-        } = req.body;
+        } = req.body ?? {};
+
         const creator = await User.findById(req.user.userId)
             .select("role department");
-        if (!creator || creator.role !== "HOD" ||
-            creator.department !== departmentName) {
+        if (!creator || creator.role !== "HOD" || !creator.department ||
+            (typeof departmentName === "string" && departmentName.trim() !== creator.department)) {
             return res.status(403).json({
                 success: false,
                 message: "Forbidden"
             });
         }
 
-        const existingDepartment =
-            await Department.findOne({
-                $or: [
-                    { departmentName },
-                    { departmentCode }
-                ]
+        if (typeof departmentName !== "string" || !departmentName.trim() ||
+            typeof departmentCode !== "string" || !departmentCode.trim() ||
+            typeof hodName !== "string" || !hodName.trim()) {
+            return res.status(400).json({
+                success: false,
+                message: "Department name, code, and HOD name are required"
             });
+        }
+
+        const normalizedName = departmentName.trim();
+        const normalizedCode = departmentCode.trim().toUpperCase();
+
+        const existingDepartment = await Department.findOne({
+            $or: [
+                { departmentName: normalizedName },
+                { departmentCode: normalizedCode }
+            ]
+        });
 
         if (existingDepartment) {
-            return res.status(400).json({
+            return res.status(409).json({
                 success: false,
                 message: "Department already exists"
             });
         }
 
-        const department =
-            await Department.create({
-                departmentName,
-                departmentCode,
-                hodName
-            });
+        const department = await Department.create({
+            departmentName: normalizedName,
+            departmentCode: normalizedCode,
+            hodName: hodName.trim()
+        });
 
-        res.status(201).json({
+        return res.status(201).json({
             success: true,
             message: "Department created successfully",
             department
         });
-
     } catch (error) {
-
-        res.status(500).json({
+        if (error && error.code === 11000) {
+            return res.status(409).json({
+                success: false,
+                message: "Department already exists"
+            });
+        }
+        if (error && error.name === "ValidationError") {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid department data"
+            });
+        }
+        return res.status(500).json({
             success: false,
             message: "Internal server error"
         });
-
     }
 };
 
@@ -75,18 +98,15 @@ exports.getDepartments = async (req, res) => {
         })
             .sort({ createdAt: -1 });
 
-        res.status(200).json({
+        return res.status(200).json({
             success: true,
             departments
         });
-
     } catch (error) {
-
-        res.status(500).json({
+        return res.status(500).json({
             success: false,
             message: "Internal server error"
         });
-
     }
 };
 
@@ -121,48 +141,58 @@ exports.getDepartment = async (req, res) => {
             });
         }
 
-        res.status(200).json({
+        return res.status(200).json({
             success: true,
             department
         });
-
     } catch (error) {
-
-        res.status(500).json({
+        return res.status(500).json({
             success: false,
             message: "Internal server error"
         });
-
     }
 };
 
 // Update Department
 exports.updateDepartment = async (req, res) => {
     try {
-
+        const body = req.body ?? {};
         const user = await User.findById(req.user.userId)
             .select("role department");
         if (!user || user.role !== "HOD" ||
-            (req.body.departmentName &&
-                req.body.departmentName !== user.department)) {
+            (Object.hasOwn(body, "departmentName") &&
+                (typeof body.departmentName !== "string" || body.departmentName.trim() !== user.department))) {
             return res.status(403).json({
                 success: false,
                 message: "Department name cannot be changed by this account"
             });
         }
 
-        const department =
-            await Department.findByIdAndUpdate(
-                req.params.id,
-                {
-                    $set: Object.fromEntries(
-                        ["departmentName", "departmentCode", "hodName"]
-                            .filter((field) => Object.hasOwn(req.body, field))
-                            .map((field) => [field, req.body[field]])
-                    )
-                },
-                { new: true, runValidators: true }
-            );
+        const updates = {};
+        if (Object.hasOwn(body, "departmentCode")) {
+            if (typeof body.departmentCode !== "string" || !body.departmentCode.trim()) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Valid department code is required"
+                });
+            }
+            updates.departmentCode = body.departmentCode.trim().toUpperCase();
+        }
+        if (Object.hasOwn(body, "hodName")) {
+            if (typeof body.hodName !== "string" || !body.hodName.trim()) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Valid HOD name is required"
+                });
+            }
+            updates.hodName = body.hodName.trim();
+        }
+
+        const department = await Department.findByIdAndUpdate(
+            req.params.id,
+            { $set: updates },
+            { new: true, runValidators: true }
+        );
 
         if (!department) {
             return res.status(404).json({
@@ -171,31 +201,35 @@ exports.updateDepartment = async (req, res) => {
             });
         }
 
-        res.status(200).json({
+        return res.status(200).json({
             success: true,
             message: "Department updated successfully",
             department
         });
-
     } catch (error) {
-
-        res.status(500).json({
+        if (error && error.code === 11000) {
+            return res.status(409).json({
+                success: false,
+                message: "Department code already exists"
+            });
+        }
+        if (error && error.name === "ValidationError") {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid department data"
+            });
+        }
+        return res.status(500).json({
             success: false,
             message: "Internal server error"
         });
-
     }
 };
 
 // Delete Department
 exports.deleteDepartment = async (req, res) => {
     try {
-
-        const department =
-            await Department.findByIdAndDelete(
-                req.params.id
-            );
-
+        const department = await Department.findById(req.params.id);
         if (!department) {
             return res.status(404).json({
                 success: false,
@@ -203,17 +237,31 @@ exports.deleteDepartment = async (req, res) => {
             });
         }
 
-        res.status(200).json({
+        const [hasBatch, hasStudent, hasTeacher, hasSubject, hasHod] = await Promise.all([
+            Batch.exists({ department: department.departmentName }),
+            Student.exists({ department: department.departmentName }),
+            Teacher.exists({ departments: department._id }),
+            Subject.exists({ departments: department._id }),
+            User.exists({ role: "HOD", department: department.departmentName }),
+        ]);
+
+        if (hasBatch || hasStudent || hasTeacher || hasSubject || hasHod) {
+            return res.status(409).json({
+                success: false,
+                message: "Cannot delete department with assigned HODs, teachers, batches, subjects, or students"
+            });
+        }
+
+        await Department.findByIdAndDelete(req.params.id);
+
+        return res.status(200).json({
             success: true,
             message: "Department deleted successfully"
         });
-
     } catch (error) {
-
-        res.status(500).json({
+        return res.status(500).json({
             success: false,
             message: "Internal server error"
         });
-
     }
 };

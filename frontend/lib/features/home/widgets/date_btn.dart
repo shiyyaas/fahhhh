@@ -38,23 +38,17 @@ class DateBtn extends StatelessWidget {
           children: [
             Text(
               isToday ? 'Today' : _getWeekDay(selectedDate),
-              style: AppTextStyles.heading.copyWith(
-                height: 1.1,
-                fontSize: 26,
-              ),
+              style: AppTextStyles.heading.copyWith(height: 1.1, fontSize: 26),
             ),
             const SizedBox(width: 12),
-            Text(
-              dateText,
-              style: AppTextStyles.small.copyWith(fontSize: 20),
-            ),
+            Text(dateText, style: AppTextStyles.small.copyWith(fontSize: 20)),
           ],
         ),
       );
     }
 
-    return Container(   
-      margin: const EdgeInsets.symmetric(horizontal: 30 , vertical: 8),
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 30, vertical: 8),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -64,12 +58,12 @@ class DateBtn extends StatelessWidget {
             children: [
               Text(
                 isToday ? 'Today' : _getWeekDay(selectedDate),
-                style: AppTextStyles.heading.copyWith(height: 1.1, fontSize: 24),
+                style: AppTextStyles.heading.copyWith(
+                  height: 1.1,
+                  fontSize: 24,
+                ),
               ),
-              Text(
-                dateText,
-                style: AppTextStyles.small.copyWith(fontSize: 18),
-              ),
+              Text(dateText, style: AppTextStyles.small.copyWith(fontSize: 18)),
             ],
           ),
           WhiteBtn(

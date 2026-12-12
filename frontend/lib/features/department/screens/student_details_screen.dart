@@ -36,8 +36,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
     _appaarController = TextEditingController(text: widget.rollNumber);
     _aadharController = TextEditingController(text: '9893 8145 9338');
     _phoneController = TextEditingController(text: '6235223761');
-    _emailController =
-        TextEditingController(text: 'shiyasps@mescas.org');
+    _emailController = TextEditingController(text: 'shiyasps@mescas.org');
   }
 
   @override

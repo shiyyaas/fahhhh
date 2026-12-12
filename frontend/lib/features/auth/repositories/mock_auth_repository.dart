@@ -26,7 +26,8 @@ class MockAuthRepository implements AuthRepository {
     }
 
     // 1. Student Profile (base role: student, flags false)
-    if (trimmedEmail == "student@mescas.org" || trimmedEmail == "shiyas@mescas.org") {
+    if (trimmedEmail == "student@mescas.org" ||
+        trimmedEmail == "shiyas@mescas.org") {
       return const CurrentUser(
         email: "student@mescas.org",
         name: "shiyas ps",
@@ -41,7 +42,8 @@ class MockAuthRepository implements AuthRepository {
     }
 
     // 2. Pure Teacher Profile (base role: teacher, flags false)
-    if (trimmedEmail == "teacher@mescas.org" || trimmedEmail == "sheetal@mescas.org") {
+    if (trimmedEmail == "teacher@mescas.org" ||
+        trimmedEmail == "sheetal@mescas.org") {
       return const CurrentUser(
         email: "sheetal@mescas.org",
         name: "sheetal",
@@ -58,7 +60,8 @@ class MockAuthRepository implements AuthRepository {
     }
 
     // 3. Class Teacher Profile (base role: teacher, isClassTeacher: true, isHOD: false)
-    if (trimmedEmail == "classteacher@mescas.org" || trimmedEmail == "rijina@mescas.org") {
+    if (trimmedEmail == "classteacher@mescas.org" ||
+        trimmedEmail == "rijina@mescas.org") {
       return const CurrentUser(
         email: "classteacher@mescas.org",
         name: "Rijina",
@@ -76,7 +79,9 @@ class MockAuthRepository implements AuthRepository {
     }
 
     // 4. HOD Profile (base role: teacher, isClassTeacher: false, isHOD: true)
-    if (trimmedEmail == "hodteacher@mescas.org" || trimmedEmail == "hod@mescas.org" || trimmedEmail == "anu@mescas.org") {
+    if (trimmedEmail == "hodteacher@mescas.org" ||
+        trimmedEmail == "hod@mescas.org" ||
+        trimmedEmail == "anu@mescas.org") {
       return const CurrentUser(
         email: "hod@mescas.org",
         name: "Anu varghese",

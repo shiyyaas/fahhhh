@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -35,12 +36,21 @@ class _AddSubjectDialogState extends ConsumerState<AddSubjectDialog> {
         final repo = ref.read(departmentRepositoryProvider);
         await repo.createSubject(
           subjectName: name,
-          subjectCode: code.isNotEmpty ? code : 'SUB_${name.substring(0, 3).toUpperCase()}',
+          subjectCode: code.isNotEmpty
+              ? code
+              : 'SUB_${String.fromCharCodes(name.runes.take(3)).toUpperCase()}',
           semester: 2,
         );
+        if (!mounted) return;
         ref.invalidate(departmentSubjectsProvider);
-      } catch (_) {
-        // Fall back gracefully if offline
+      } catch (error) {
+        if (!mounted) return;
+        final data = error is DioException ? error.response?.data : null;
+        final message = data is Map ? data['message'] : null;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(message?.toString() ?? 'Unable to create subject.')),
+        );
+        return;
       }
 
       if (!mounted) return;
@@ -61,6 +71,9 @@ class _AddSubjectDialogState extends ConsumerState<AddSubjectDialog> {
           controller: _nameController,
           label: 'Subject Name',
           hintText: 'Enter subject name',
+          validator: (name) => name == null || name.trim().isEmpty
+              ? 'Enter a subject name.'
+              : null,
         ),
         InputField(
           controller: _teacherController,

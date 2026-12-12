@@ -3,12 +3,14 @@ class MySubjectItem {
   final String? id;
   final String name;
   final String classes;
+  final String subjectCode;
   final int attendancePercent;
 
   const MySubjectItem({
     this.id,
     required this.name,
     required this.classes,
+    this.subjectCode = '',
     required this.attendancePercent,
   });
 }

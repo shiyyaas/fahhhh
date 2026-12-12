@@ -59,7 +59,7 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
   String? _selectedSortClass;
 
   // Teacher selection (for Teachers mode)
-  String _selectedTeacher = "Anju miss";
+  String _selectedTeacher = "";
 
   // State machine for Swap -> Request workflow
   bool _isSwapMode = false;
@@ -67,16 +67,6 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
 
   late ScrollController _tableScrollController;
   double _scrollProgress = 0.0;
-
-  final List<String> _classesList = ["S2 BCA", "S4 BCA", "S6 BCA", "S8 BCA"];
-  final List<String> _teachersList = [
-    "Anju miss",
-    "Anu Varghese",
-    "Rijina NM",
-    "Sheetal",
-    "Anju krishna",
-    "Lakshmi",
-  ];
 
   @override
   void initState() {
@@ -109,16 +99,12 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
           if (user.isHOD && !widget.forceTeacherMode) {
             setState(() {
               _selectedSegment = "Classes";
-              _selectedSortClass = user.assignedClassId ?? "S2 BCA";
+              _selectedSortClass =
+                  user.assignedClassName ?? user.assignedClassId;
             });
           } else {
-            final cleanName = user.name.trim();
-            final matchingTeacher = _teachersList.firstWhere(
-              (t) => t.toLowerCase() == cleanName.toLowerCase(),
-              orElse: () => _teachersList.first,
-            );
             setState(() {
-              _selectedTeacher = matchingTeacher;
+              _selectedTeacher = user.name;
               _selectedSegment = "Teachers";
             });
           }
@@ -155,78 +141,193 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
     super.dispose();
   }
 
-  bool _matchesTeacher(String slotTeacher, String targetTeacher) {
-    final st = slotTeacher.toLowerCase().replaceAll('.', '').trim();
-    final tt = targetTeacher.toLowerCase().replaceAll('.', '').trim();
-    if (st == tt) return true;
-    if (st.contains(tt) || tt.contains(st)) return true;
-    final tTokens = tt.split(RegExp(r'\s+'));
-    for (var t in tTokens) {
-      if (t.length >= 3 && st.contains(t)) return true;
-    }
-    return false;
+  Widget _buildRequestState(
+    String message, {
+    bool loading = false,
+    required VoidCallback onRetry,
+    bool showRetry = true,
+  }) {
+    return Scaffold(
+      backgroundColor: AppColors.surface,
+      body: SafeArea(
+        child: Column(
+          children: [
+            AppBackHeader(
+              title: 'Time Table',
+              onBack: () {
+                if (!context.mounted) return;
+                context.pop();
+              },
+              padding: const EdgeInsets.only(
+                left: 8,
+                top: 16,
+                right: 16,
+                bottom: 8,
+              ),
+            ),
+            Expanded(
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (loading) const CircularProgressIndicator(),
+                      if (loading) const SizedBox(height: 16),
+                      Text(message, textAlign: TextAlign.center),
+                      if (!loading && showRetry) ...[
+                        const SizedBox(height: 12),
+                        TextButton(
+                          onPressed: onRetry,
+                          child: const Text('Retry'),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
+
+  String _normalizeTeacherName(String name) => name
+      .toLowerCase()
+      .replaceAll('.', '')
+      .trim()
+      .replaceAll(RegExp(r'\s+'), ' ');
 
   @override
   Widget build(BuildContext context) {
     final auth = ref.watch(authProvider);
     final user = auth.user;
+    final isHODUser = user?.isHOD ?? false;
     final isHOD =
-        (user?.isHOD ?? false) &&
-        !widget.forceTeacherMode &&
-        widget.classId == null;
+        isHODUser && !widget.forceTeacherMode && widget.classId == null;
     final isStudent = auth.role == UserRole.student;
     final bool isClassSpecific = widget.classId != null;
     final bool isTeacherMode =
         widget.forceTeacherMode || (!isHOD && !isStudent && !isClassSpecific);
+    final requestedTeacherName = widget.teacherName ?? _selectedTeacher;
     final bool isOwnTeacher =
         isTeacherMode &&
         user != null &&
-        _matchesTeacher(_selectedTeacher, user.name);
+        _normalizeTeacherName(
+              requestedTeacherName.isNotEmpty
+                  ? requestedTeacherName
+                  : user.name,
+            ) ==
+            _normalizeTeacherName(user.name);
 
-    final deptClasses = ref.watch(departmentClassesProvider).valueOrNull ?? [];
-    final currentClasses = deptClasses.isNotEmpty
-        ? deptClasses.map((c) => c.name).toList()
-        : _classesList;
-
-    final deptTeachers = ref.watch(departmentTeachersProvider).valueOrNull ?? [];
-    final currentTeachers = deptTeachers.isNotEmpty
-        ? deptTeachers.map((t) => t.name).toList()
-        : _teachersList;
-    final selectedTeacherRecord = deptTeachers.cast<dynamic>().firstWhere(
-      (teacher) =>
-          teacher != null &&
-          _matchesTeacher(teacher.name.toString(), _selectedTeacher),
-      orElse: () => null,
-    );
-    final selectedTeacherId = selectedTeacherRecord?.id?.toString();
-
-    if (isStudent && user?.className != null) {
-      _selectedSortClass = user!.className!;
-    } else if (isClassSpecific) {
-      _selectedSortClass = widget.classId!;
+    final needsDepartmentData = isHODUser && !widget.forceTeacherMode;
+    final departmentClassesAsync = needsDepartmentData
+        ? ref.watch(departmentClassesProvider)
+        : const AsyncData<List<DepartmentClass>>([]);
+    final departmentTeachersAsync = needsDepartmentData
+        ? ref.watch(departmentTeachersProvider)
+        : const AsyncData<List<DepartmentTeacher>>([]);
+    final deptClasses = departmentClassesAsync.value ?? [];
+    final deptTeachers = departmentTeachersAsync.value ?? [];
+    final currentClasses = deptClasses.map((batch) => batch.name).toList();
+    final currentTeachers = deptTeachers
+        .map((teacher) => teacher.name)
+        .toList();
+    final timetableProvider = isClassSpecific
+        ? classTimetableProvider(widget.classId!.trim())
+        : currentUserTimetableProvider;
+    if (!isHODUser && isTeacherMode && widget.teacherName != null && !isOwnTeacher) {
+      return _buildRequestState(
+        'You can only view your own teacher timetable.',
+        onRetry: () {},
+        showRetry: false,
+      );
+    }
+    final timetableAsync = ref.watch(timetableProvider);
+    if (timetableAsync.isLoading && !timetableAsync.hasValue) {
+      return _buildRequestState(
+        'Loading timetable...',
+        loading: true,
+        onRetry: () {},
+      );
+    }
+    if (timetableAsync.hasError) {
+      return _buildRequestState(
+        'Unable to load timetable: ${timetableAsync.error}',
+        onRetry: () => ref.invalidate(timetableProvider),
+      );
+    }
+    if (needsDepartmentData &&
+        (_selectedSegment == 'Classes'
+            ? departmentClassesAsync.hasError
+            : departmentTeachersAsync.hasError)) {
+      final error = _selectedSegment == 'Classes'
+          ? departmentClassesAsync.error
+          : departmentTeachersAsync.error;
+      return _buildRequestState(
+        'Unable to load department ${_selectedSegment.toLowerCase()}: $error',
+        onRetry: () {
+          if (_selectedSegment == 'Classes') {
+            ref.invalidate(departmentClassesProvider);
+          } else {
+            ref.invalidate(departmentTeachersProvider);
+          }
+        },
+      );
+    }
+    if (needsDepartmentData &&
+        (_selectedSegment == 'Classes'
+            ? departmentClassesAsync.isLoading && !departmentClassesAsync.hasValue
+            : departmentTeachersAsync.isLoading && !departmentTeachersAsync.hasValue)) {
+      return _buildRequestState(
+        'Loading department ${_selectedSegment.toLowerCase()}...',
+        loading: true,
+        onRetry: () {},
+      );
     }
 
-    // Role-scoped timetable: HOD gets every batch, students their batch and
-    // teachers only their own periods.
-    final timetableAsync = ref.watch(userTimetableProvider);
-    final allSlots = timetableAsync.valueOrNull ?? const <TimetableSlot>[];
-    final timetableError = timetableAsync.hasError ? timetableAsync.error : null;
+    final allSlots = timetableAsync.value ?? [];
+    DepartmentClass? selectedBatch;
+    for (final batch in deptClasses) {
+      if (batch.name == _selectedSortClass ||
+          batch.id == _selectedSortClass ||
+          batch.name == widget.classId ||
+          batch.id == widget.classId) {
+        selectedBatch = batch;
+        break;
+      }
+    }
+    final targetClass =
+        selectedBatch?.name ??
+        _selectedSortClass ??
+        widget.classId ??
+        (isHOD && deptClasses.isNotEmpty ? deptClasses.first.name : null);
+    final selectedTeacherName = _selectedTeacher.isNotEmpty
+        ? _selectedTeacher
+        : (currentTeachers.isNotEmpty
+              ? currentTeachers.first
+              : user?.name ?? '');
+    DepartmentTeacher? selectedTeacherRecord;
+    for (final teacher in deptTeachers) {
+      if (_normalizeTeacherName(teacher.name) == _normalizeTeacherName(selectedTeacherName)) {
+        selectedTeacherRecord = teacher;
+        break;
+      }
+    }
 
     // Use actual start times to determine period rows. MongoDB ObjectIds
     // must never be interpreted as period numbers.
-    final classView = isStudent || isClassSpecific ||
+    final classView =
+        isStudent ||
+        isClassSpecific ||
         (isHOD && _selectedSegment == "Classes");
-    final targetClass = _selectedSortClass ?? "S2 BCA";
     final visibleSlots = allSlots.where((slot) {
+      if (isStudent || isClassSpecific) return true;
       if (classView) {
-        // Match batch by its MongoDB ID when possible, with the display
-        // name as a fallback for older/unpopulated records.
-        final selectedBatch = deptClasses.cast<dynamic>().firstWhere(
-          (batch) => batch != null && batch.name.toString() == targetClass,
-          orElse: () => null,
-        );
-        final selectedBatchId = selectedBatch?.id?.toString();
+        if (targetClass == null) return false;
+        if (slot.batchId == targetClass) return true;
+        final selectedBatchId = selectedBatch?.id;
         if (selectedBatchId != null &&
             selectedBatchId.isNotEmpty &&
             slot.batchId != null &&
@@ -236,30 +337,31 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
         return slot.classId.trim().toLowerCase() ==
             targetClass.trim().toLowerCase();
       }
-
-      // Teachers already receive only their own periods from the server.
-      if (!isHOD && !isStudent) return true;
-
-      // HOD teacher view: prefer MongoDB reference IDs, fall back to names.
+      if (!isHODUser) return true;
+      final selectedTeacherId = selectedTeacherRecord?.id;
       if (selectedTeacherId != null &&
           selectedTeacherId.isNotEmpty &&
           slot.teacherId != null &&
           slot.teacherId!.isNotEmpty) {
         return slot.teacherId == selectedTeacherId;
       }
-      return _matchesTeacher(slot.teacherName, _selectedTeacher);
+      return _normalizeTeacherName(slot.teacherName) == _normalizeTeacherName(selectedTeacherName);
     }).toList();
 
     int minutes(TimeOfDay t) => t.hour * 60 + t.minute;
-    final periodStarts = visibleSlots.map((e) => minutes(e.startTime)).toSet().toList()
-      ..sort();
+    final periodStarts =
+        visibleSlots.map((e) => minutes(e.startTime)).toSet().toList()..sort();
     final List<List<TimetableSlot?>> gridSlots = List.generate(
-      5, (_) => List<TimetableSlot?>.filled(5, null),
+      5,
+      (_) => List<TimetableSlot?>.filled(5, null),
     );
     for (final slot in visibleSlots) {
       final dayIndex = slot.dayOfWeek - 1;
       final periodIndex = periodStarts.indexOf(minutes(slot.startTime));
-      if (dayIndex >= 0 && dayIndex < 5 && periodIndex >= 0 && periodIndex < 5) {
+      if (dayIndex >= 0 &&
+          dayIndex < 5 &&
+          periodIndex >= 0 &&
+          periodIndex < 5) {
         gridSlots[periodIndex][dayIndex] = slot;
       }
     }
@@ -276,7 +378,7 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                 subtitle: isClassSpecific
                     ? 'Timetable for ${widget.classId}'
                     : (isTeacherMode
-                          ? 'Teacher Timetable ($_selectedTeacher)'
+                          ? 'Teacher Timetable ($selectedTeacherName)'
                           : 'View your timetable here'),
                 onBack: () {
                   if (!context.mounted) return;
@@ -291,27 +393,11 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
               ),
 
               const SizedBox(height: 12),
-
-              if (timetableError != null)
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 8,
-                  ),
-                  child: Text(
-                    'Unable to load the timetable: $timetableError',
-                    style: AppTextStyles.small.copyWith(
-                      color: AppColors.danger,
-                    ),
-                  ),
-                ),
-
-              // ── HOD controls ────────────────────────────────────────────
               if (isHOD && widget.teacherName == null) ...[
                 _HodControls(
                   selectedSegment: _selectedSegment,
-                  selectedSortClass: _selectedSortClass,
-                  selectedTeacher: _selectedTeacher,
+                  selectedSortClass: targetClass,
+                  selectedTeacher: selectedTeacherName,
                   classesList: currentClasses,
                   teachersList: currentTeachers,
                   isHodEditing: _isHodEditing,
@@ -333,28 +419,11 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                   onUploadTap: _pickAndPreviewTimetable,
                 ),
               ] else if (isTeacherMode) ...[
-                if (widget.teacherName == null || isOwnTeacher)
+                if (isOwnTeacher)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 20),
                     child: Row(
                       children: [
-                        if (widget.teacherName == null)
-                          Expanded(
-                            child: _OutlinedDropdown(
-                              label: _selectedTeacher,
-                              items: currentTeachers,
-                              onSelected: (val) {
-                                setState(() {
-                                  _selectedTeacher = val;
-                                  _isSwapMode = false;
-                                });
-                              },
-                            ),
-                          ),
-                        if (widget.teacherName != null && isOwnTeacher)
-                          const Spacer(),
-                        if (isOwnTeacher) ...[
-                        const SizedBox(width: 12),
                         if (_isSwapMode) ...[
                           GestureDetector(
                             onTap: () {
@@ -400,25 +469,30 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                           },
                         ),
                       ],
-                    ],
+                    ),
                   ),
-                ),
               ],
 
               const SizedBox(height: 12),
 
               // ── Timetable table card ─────────────────────────────────────
-              _TimetableTableCard(
-                gridSlots: gridSlots,
-                scrollController: _tableScrollController,
-                scrollProgress: _scrollProgress,
-                onScrollChanged: _scrollToProgress,
-                isSwapMode: _isSwapMode,
-                isHOD: isHOD,
-                isHodEditing: _isHodEditing,
-                isTeacherSchedule: !classView,
-                onCellTap: _handleCellTap,
-              ),
+              if (visibleSlots.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 48, horizontal: 24),
+                  child: Center(child: Text('No timetable entries found.')),
+                )
+              else
+                _TimetableTableCard(
+                  gridSlots: gridSlots,
+                  scrollController: _tableScrollController,
+                  scrollProgress: _scrollProgress,
+                  onScrollChanged: _scrollToProgress,
+                  isSwapMode: _isSwapMode,
+                  isHOD: isHOD,
+                  isHodEditing: _isHodEditing,
+                  isTeacherSchedule: !classView,
+                  onCellTap: (slot, day, period) => _handleCellTap(slot, day, period, targetClass),
+                ),
 
               const SizedBox(height: 24),
             ],
@@ -430,7 +504,7 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
 
   // ── Cell interaction dispatcher ───────────────────────────────────────────
 
-  void _handleCellTap(TimetableSlot? slot, int day, int period) {
+  void _handleCellTap(TimetableSlot? slot, int day, int period, String? targetClass) {
     final auth = ref.read(authProvider);
     final isHOD = (auth.user?.isHOD ?? false) && !widget.forceTeacherMode;
 
@@ -439,7 +513,7 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
         _showSwapTeacherSelection(slot);
       }
     } else if (isHOD && _isHodEditing) {
-      _showTimetableEditor(slot, day);
+      _showTimetableEditor(slot, day, targetClass);
     } else if (slot != null) {
       _showSlotDetailsModal(slot);
     }
@@ -483,7 +557,10 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: AppColors.secondary,
                     borderRadius: BorderRadius.circular(AppRadius.pill),
@@ -502,7 +579,11 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
             const SizedBox(height: 16),
             Row(
               children: [
-                const Icon(Icons.person_outline, size: 20, color: AppColors.textSecondary),
+                const Icon(
+                  Icons.person_outline,
+                  size: 20,
+                  color: AppColors.textSecondary,
+                ),
                 const SizedBox(width: 8),
                 Expanded(child: Text('Teacher: ${slot.teacherName}')),
               ],
@@ -510,16 +591,26 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
             const SizedBox(height: 10),
             Row(
               children: [
-                const Icon(Icons.access_time, size: 20, color: AppColors.textSecondary),
+                const Icon(
+                  Icons.access_time,
+                  size: 20,
+                  color: AppColors.textSecondary,
+                ),
                 const SizedBox(width: 8),
-                Text('Time: ${slot.startTime.format(sheetContext)} - ${slot.endTime.format(sheetContext)}'),
+                Text(
+                  'Time: ${slot.startTime.format(sheetContext)} - ${slot.endTime.format(sheetContext)}',
+                ),
               ],
             ),
             if (slot.roomNo.isNotEmpty) ...[
               const SizedBox(height: 10),
               Row(
                 children: [
-                  const Icon(Icons.room_outlined, size: 20, color: AppColors.textSecondary),
+                  const Icon(
+                    Icons.room_outlined,
+                    size: 20,
+                    color: AppColors.textSecondary,
+                  ),
                   const SizedBox(width: 8),
                   Text('Room: ${slot.roomNo}'),
                 ],
@@ -532,11 +623,7 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
     );
   }
 
-    
-  Future<void> _showTimetableEditor(
-    TimetableSlot? existing,
-    int day,
-  ) async {
+  Future<void> _showTimetableEditor(TimetableSlot? existing, int day, String? targetClass) async {
     try {
       final results = await Future.wait([
         ref.read(departmentClassesProvider.future),
@@ -563,22 +650,36 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
         return;
       }
 
-      final matchingBatches = classes.where(
-        (e) => e.name == (existing?.classId ?? _selectedSortClass),
-      ).toList();
-      final batch = matchingBatches.isNotEmpty ? matchingBatches.first : classes.first;
+      final matchingBatches = classes
+          .where((e) => (existing?.batchId != null && e.id == existing?.batchId) || e.name == (existing?.classId ?? targetClass))
+          .toList();
+      final batch = matchingBatches.isNotEmpty
+          ? matchingBatches.first
+          : classes.first;
 
-      final matchingTeachers = teachers.where((e) => e.id == existing?.teacherId).toList();
-      final teacher = matchingTeachers.isNotEmpty ? matchingTeachers.first : teachers.first;
+      final matchingTeachers = teachers
+          .where((e) => e.id == existing?.teacherId)
+          .toList();
+      final teacher = matchingTeachers.isNotEmpty
+          ? matchingTeachers.first
+          : teachers.first;
 
-      final matchingSubjects = subjects.where((e) => e.id == existing?.subjectId).toList();
-      final subject = matchingSubjects.isNotEmpty ? matchingSubjects.first : subjects.first;
+      final matchingSubjects = subjects
+          .where((e) => e.id == existing?.subjectId)
+          .toList();
+      final subject = matchingSubjects.isNotEmpty
+          ? matchingSubjects.first
+          : subjects.first;
 
-      String batchId = batch.id ?? (classes.isNotEmpty ? classes.first.id! : "");
-      String teacherId = teacher.id ?? (teachers.isNotEmpty ? teachers.first.id! : "");
-      String subjectId = subject.id ?? (subjects.isNotEmpty ? subjects.first.id! : "");
+      String batchId =
+          batch.id ?? (classes.isNotEmpty ? classes.first.id! : "");
+      String teacherId =
+          teacher.id ?? (teachers.isNotEmpty ? teachers.first.id! : "");
+      String subjectId =
+          subject.id ?? (subjects.isNotEmpty ? subjects.first.id! : "");
       int selectedDay = existing?.dayOfWeek ?? day;
-      TimeOfDay start = existing?.startTime ?? const TimeOfDay(hour: 9, minute: 0);
+      TimeOfDay start =
+          existing?.startTime ?? const TimeOfDay(hour: 9, minute: 0);
       TimeOfDay end = existing?.endTime ?? const TimeOfDay(hour: 10, minute: 0);
       bool saving = false;
 
@@ -588,63 +689,82 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
         context: context,
         barrierDismissible: true,
         builder: (dialogContext) => StatefulBuilder(
-          builder: (context, setDialogState) => AppFormDialog(
+          builder: (dialogFormContext, setDialogState) => AppFormDialog(
             formKey: formKey,
             title: existing == null ? 'Add Entry' : 'Edit Entry',
             primaryText: saving ? 'Saving...' : 'Save',
-            onPrimary: saving ? () {} : () async {
-              if (end.hour * 60 + end.minute <= start.hour * 60 + start.minute) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Invalid end time.')),
-                );
-                return;
-              }
+            onPrimary: saving
+                ? () {}
+                : () async {
+                    if (end.hour * 60 + end.minute <=
+                        start.hour * 60 + start.minute) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Invalid end time.')),
+                      );
+                      return;
+                    }
 
-              final selBatch = classes.firstWhere((e) => e.id == batchId);
-              final selSub = subjects.firstWhere((e) => e.id == subjectId);
-              final selTeach = teachers.firstWhere((e) => e.id == teacherId);
+                    final selBatch = classes.firstWhere((e) => e.id == batchId);
+                    final selSub = subjects.firstWhere(
+                      (e) => e.id == subjectId,
+                    );
+                    final selTeach = teachers.firstWhere(
+                      (e) => e.id == teacherId,
+                    );
 
-              final slot = TimetableSlot(
-                id: existing?.id ?? '',
-                dayOfWeek: selectedDay,
-                startTime: start,
-                endTime: end,
-                subjectName: selSub.name,
-                teacherName: selTeach.name,
-                classId: selBatch.name,
-                batchId: batchId,
-                subjectId: subjectId,
-                teacherId: teacherId,
-              );
+                    final slot = TimetableSlot(
+                      id: existing?.id ?? '',
+                      dayOfWeek: selectedDay,
+                      startTime: start,
+                      endTime: end,
+                      subjectName: selSub.name,
+                      teacherName: selTeach.name,
+                      classId: selBatch.name,
+                      batchId: batchId,
+                      subjectId: subjectId,
+                      teacherId: teacherId,
+                    );
 
-              setDialogState(() => saving = true);
-              try {
-                final notifier = ref.read(timetableNotifierProvider.notifier);
-                if (existing == null) {
-                  await notifier.createSlot(slot);
-                } else {
-                  await notifier.saveSlot(slot);
-                }
-                if (dialogContext.mounted) Navigator.pop(dialogContext);
-                if (!context.mounted) return;
-                showAddedSnackBar(context, 'Timetable entry');
-              } catch (e) {
-                if (!context.mounted) return;
-                setDialogState(() => saving = false);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Error: $e')),
-                );
-              }
-            },
+                    setDialogState(() => saving = true);
+                    try {
+                      final notifier = ref.read(
+                        timetableNotifierProvider.notifier,
+                      );
+                      if (existing == null) {
+                        await notifier.createSlot(slot);
+                      } else {
+                        await notifier.saveSlot(slot);
+                      }
+                      if (dialogContext.mounted) {
+                        Navigator.pop(dialogContext);
+                      }
+
+                      if (!mounted) return;
+
+                      showAddedSnackBar(context, 'Timetable entry');
+                    } catch (e) {
+                      if (!dialogContext.mounted) return;
+
+                      setDialogState(() => saving = false);
+
+                      if (!mounted) return;
+
+                      ScaffoldMessenger.of(
+                        context,
+                      ).showSnackBar(SnackBar(content: Text('Error: $e')));
+                    }
+                  },
             fields: [
               AppDropdownField(
                 label: 'Batch / Class',
                 value: classes.firstWhere((e) => e.id == batchId).name,
                 items: classes.map((e) => e.name).toList(),
-                onChanged: existing == null ? (v) {
-                   final b = classes.firstWhere((e) => e.name == v);
-                   setDialogState(() => batchId = b.id!);
-                } : null,
+                onChanged: existing == null
+                    ? (v) {
+                        final b = classes.firstWhere((e) => e.name == v);
+                        setDialogState(() => batchId = b.id!);
+                      }
+                    : null,
               ),
               AppDropdownField(
                 label: 'Subject',
@@ -667,7 +787,13 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
               AppDropdownField(
                 label: 'Day',
                 value: _getDayName(selectedDay),
-                items: const ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
+                items: const [
+                  'Monday',
+                  'Tuesday',
+                  'Wednesday',
+                  'Thursday',
+                  'Friday',
+                ],
                 onChanged: (v) {
                   setDialogState(() => selectedDay = _getDayIndex(v!));
                 },
@@ -679,12 +805,22 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Start Time', style: AppTextStyles.sfPRO.copyWith(fontSize: 14, color: AppColors.labelText, fontWeight: FontWeight.w500)),
+                        Text(
+                          'Start Time',
+                          style: AppTextStyles.sfPRO.copyWith(
+                            fontSize: 14,
+                            color: AppColors.labelText,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
                         const SizedBox(height: 8),
                         AppButton.secondary(
                           text: start.format(context),
                           onPressed: () async {
-                            final p = await showTimePicker(context: context, initialTime: start);
+                            final p = await showTimePicker(
+                              context: context,
+                              initialTime: start,
+                            );
                             if (p != null) setDialogState(() => start = p);
                           },
                           borderRadius: 28,
@@ -699,12 +835,22 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('End Time', style: AppTextStyles.sfPRO.copyWith(fontSize: 14, color: AppColors.labelText, fontWeight: FontWeight.w500)),
+                        Text(
+                          'End Time',
+                          style: AppTextStyles.sfPRO.copyWith(
+                            fontSize: 14,
+                            color: AppColors.labelText,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
                         const SizedBox(height: 8),
                         AppButton.secondary(
                           text: end.format(context),
                           onPressed: () async {
-                            final p = await showTimePicker(context: context, initialTime: end);
+                            final p = await showTimePicker(
+                              context: context,
+                              initialTime: end,
+                            );
                             if (p != null) setDialogState(() => end = p);
                           },
                           borderRadius: 28,
@@ -721,25 +867,48 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
                 SizedBox(
                   width: double.infinity,
                   child: TextButton.icon(
-                    onPressed: saving ? null : () async {
-                      setDialogState(() => saving = true);
-                      try {
-                        await ref.read(timetableNotifierProvider.notifier).deleteSlot(existing.id);
-                        if (dialogContext.mounted) Navigator.pop(dialogContext);
-                        if (!context.mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Entry deleted')),
-                        );
-                      } catch (e) {
-                        if (!context.mounted) return;
-                        setDialogState(() => saving = false);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('Delete failed: $e')),
-                        );
-                      }
-                    },
-                    icon: const Icon(Icons.delete_outline, color: AppColors.danger, size: 18),
-                    label: Text('Delete Entry', style: GoogleFonts.inter(color: AppColors.danger, fontWeight: FontWeight.w600, fontSize: 13)),
+                    onPressed: saving
+                        ? null
+                        : () async {
+                            setDialogState(() => saving = true);
+                            try {
+                              await ref
+                                  .read(timetableNotifierProvider.notifier)
+                                  .deleteSlot(existing.id);
+                              if (dialogContext.mounted) {
+                                Navigator.pop(dialogContext);
+                              }
+
+                              if (!mounted) return;
+
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('Entry deleted')),
+                              );
+                            } catch (e) {
+                              if (!dialogContext.mounted) return;
+
+                              setDialogState(() => saving = false);
+
+                              if (!mounted) return;
+
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('Delete failed: $e')),
+                              );
+                            }
+                          },
+                    icon: const Icon(
+                      Icons.delete_outline,
+                      color: AppColors.danger,
+                      size: 18,
+                    ),
+                    label: Text(
+                      'Delete Entry',
+                      style: GoogleFonts.inter(
+                        color: AppColors.danger,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -749,31 +918,43 @@ class _TimetableScreenState extends ConsumerState<TimetableScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to load data: $e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Failed to load data: $e')));
     }
   }
 
   String _getDayName(int day) {
     switch (day) {
-      case 1: return 'Monday';
-      case 2: return 'Tuesday';
-      case 3: return 'Wednesday';
-      case 4: return 'Thursday';
-      case 5: return 'Friday';
-      default: return 'Monday';
+      case 1:
+        return 'Monday';
+      case 2:
+        return 'Tuesday';
+      case 3:
+        return 'Wednesday';
+      case 4:
+        return 'Thursday';
+      case 5:
+        return 'Friday';
+      default:
+        return 'Monday';
     }
   }
 
   int _getDayIndex(String name) {
     switch (name) {
-      case 'Monday': return 1;
-      case 'Tuesday': return 2;
-      case 'Wednesday': return 3;
-      case 'Thursday': return 4;
-      case 'Friday': return 5;
-      default: return 1;
+      case 'Monday':
+        return 1;
+      case 'Tuesday':
+        return 2;
+      case 'Wednesday':
+        return 3;
+      case 'Thursday':
+        return 4;
+      case 'Friday':
+        return 5;
+      default:
+        return 1;
     }
   }
 

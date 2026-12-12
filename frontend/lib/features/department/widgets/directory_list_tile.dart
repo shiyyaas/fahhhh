@@ -42,15 +42,13 @@ class DirectoryListTile extends StatelessWidget {
       onLongPress: onLongPress,
       child: Container(
         height: height ?? 72,
-        margin: margin ?? const EdgeInsets.symmetric(horizontal: 26, vertical: 5),
+        margin:
+            margin ?? const EdgeInsets.symmetric(horizontal: 26, vertical: 5),
         padding: padding ?? const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
           color: backgroundColor ?? AppColors.primary,
           borderRadius: BorderRadius.circular(borderRadius),
-          border: Border.all(
-            color: Colors.black,
-            width: isSelected ? 2 : 0.8,
-          ),
+          border: Border.all(color: Colors.black, width: isSelected ? 2 : 0.8),
           boxShadow: isSelected
               ? [
                   BoxShadow(
@@ -64,17 +62,9 @@ class DirectoryListTile extends StatelessWidget {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            if (leading != null) ...[
-              leading!,
-              const SizedBox(width: 15),
-            ],
-            Expanded(
-              child: _buildTitleAndSubtitle(),
-            ),
-            if (trailing != null) ...[
-              const SizedBox(width: 12),
-              trailing!,
-            ],
+            if (leading != null) ...[leading!, const SizedBox(width: 15)],
+            Expanded(child: _buildTitleAndSubtitle()),
+            if (trailing != null) ...[const SizedBox(width: 12), trailing!],
           ],
         ),
       ),

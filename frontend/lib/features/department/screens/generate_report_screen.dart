@@ -1,3 +1,4 @@
+import '../widgets/roster_error_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -26,14 +27,22 @@ import 'package:fahhhh/features/department/providers/department_provider.dart';
 
 // Packages
 import 'dart:io';
+
 import 'package:path_provider/path_provider.dart';
 import 'package:printing/printing.dart';
+
+final _reportRosterProvider = FutureProvider.autoDispose
+    .family<List<DepartmentStudent>, String>((ref, batchId) {
+      return ref.watch(departmentRepositoryProvider).getBatchStudents(batchId);
+    });
 
 /// Attendance report: month selector, average-attendance chart, preview/download
 /// actions and a searchable roster where every student ends in a percentage
 /// badge. Pushed from the My Class "More" menu (hides bottom navigation).
 class GenerateReportScreen extends ConsumerStatefulWidget {
-  const GenerateReportScreen({super.key});
+  final String? classId;
+
+  const GenerateReportScreen({super.key, this.classId});
 
   @override
   ConsumerState<GenerateReportScreen> createState() =>
@@ -67,7 +76,18 @@ class _GenerateReportScreenState extends ConsumerState<GenerateReportScreen> {
 
   // Deterministic mock percentages until report data is wired to the backend.
   static const List<int> _percentPattern = [
-    95, 65, 88, 72, 90, 68, 85, 78, 92, 60, 82, 74,
+    95,
+    65,
+    88,
+    72,
+    90,
+    68,
+    85,
+    78,
+    92,
+    60,
+    82,
+    74,
   ];
 
   String _sortOption = 'Roll No';
@@ -85,12 +105,96 @@ class _GenerateReportScreenState extends ConsumerState<GenerateReportScreen> {
     super.dispose();
   }
 
+  DepartmentClass _findReportBatch(
+    List<DepartmentClass> batches,
+    String classId,
+  ) {
+    for (final batch in batches) {
+      if (batch.id == classId) return batch;
+    }
+    final matches = batches.where(
+      (batch) =>
+          batch.id != null &&
+          batch.name.trim().toLowerCase() == classId.toLowerCase(),
+    );
+    if (matches.length != 1) {
+      throw StateError('Unable to identify the selected class.');
+    }
+    return matches.single;
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider).user;
-    final classId = user?.assignedClassId ?? user?.className ?? 'S2 BCA';
+    final classId =
+        [
+              widget.classId,
+              user?.assignedClassId,
+              user?.assignedClassName,
+              user?.className,
+            ]
+            .whereType<String>()
+            .map((id) => id.trim())
+            .firstWhere((id) => id.isNotEmpty, orElse: () => '');
 
-    final studentsAsync = ref.watch(departmentStudentsProvider(classId));
+    final backHeader = AppBackHeader(
+      title: 'Attendance Report',
+      subtitle: 'View Attendance Analysis',
+      onBack: () {
+        if (context.mounted) context.pop();
+      },
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+    );
+    if (classId.isEmpty) {
+      return Scaffold(
+        body: AppScreenScaffold(
+          child: Column(
+            children: [
+              const SizedBox(height: 8),
+              backHeader,
+              const Expanded(
+                child: Center(
+                  child: Text('Open a class to generate its report.'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    final studentsAsync = ref.watch(_reportRosterProvider(classId));
+    if (studentsAsync.isLoading) {
+      return Scaffold(
+        body: AppScreenScaffold(
+          child: Column(
+            children: [
+              const SizedBox(height: 8),
+              backHeader,
+              const Expanded(child: Center(child: CircularProgressIndicator())),
+            ],
+          ),
+        ),
+      );
+    }
+    if (studentsAsync.hasError) {
+      debugPrint('Report roster load failed: ${studentsAsync.error}');
+      return Scaffold(
+        body: AppScreenScaffold(
+          child: Column(
+            children: [
+              const SizedBox(height: 8),
+              backHeader,
+              Expanded(
+                child: RosterErrorView(
+                  message: 'Unable to load the class roster.',
+                  onRetry: () => ref.invalidate(_reportRosterProvider(classId)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     final List<_ReportEntry> students = studentsAsync.maybeWhen(
       data: (list) {
         return List.generate(list.length, (index) {
@@ -104,10 +208,12 @@ class _GenerateReportScreenState extends ConsumerState<GenerateReportScreen> {
     );
     final query = _query.trim().toLowerCase();
     final visible = students
-        .where((s) =>
-            query.isEmpty ||
-            s.student.name.toLowerCase().contains(query) ||
-            s.student.rollNumber.toLowerCase().contains(query))
+        .where(
+          (s) =>
+              query.isEmpty ||
+              s.student.name.toLowerCase().contains(query) ||
+              s.student.rollNumber.toLowerCase().contains(query),
+        )
         .toList();
 
     switch (_sortOption) {
@@ -116,7 +222,9 @@ class _GenerateReportScreenState extends ConsumerState<GenerateReportScreen> {
       case 'Lowest':
         visible.sort((a, b) => a.percent.compareTo(b.percent));
       default: // 'Roll No'
-        visible.sort((a, b) => a.student.rollNumber.compareTo(b.student.rollNumber));
+        visible.sort(
+          (a, b) => a.student.rollNumber.compareTo(b.student.rollNumber),
+        );
     }
 
     return Scaffold(
@@ -124,14 +232,7 @@ class _GenerateReportScreenState extends ConsumerState<GenerateReportScreen> {
         child: Column(
           children: [
             const SizedBox(height: 8),
-            AppBackHeader(
-              title: 'Attendance Report',
-              subtitle: 'View Attendance Analysis',
-              onBack: () {
-                if (context.mounted) context.pop();
-              },
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-            ),
+            backHeader,
             const SizedBox(height: 14),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 26),
@@ -140,8 +241,7 @@ class _GenerateReportScreenState extends ConsumerState<GenerateReportScreen> {
                 child: _MonthSelector(
                   months: _months,
                   selected: _selectedMonth,
-                  onSelected: (month) =>
-                      setState(() => _selectedMonth = month),
+                  onSelected: (month) => setState(() => _selectedMonth = month),
                 ),
               ),
             ),
@@ -160,18 +260,26 @@ class _GenerateReportScreenState extends ConsumerState<GenerateReportScreen> {
                         try {
                           final repo = ref.read(departmentRepositoryProvider);
                           final batches = await repo.getClasses();
-                          final matchingBatch = batches.firstWhere(
-                            (b) => b.id == classId || b.name.toLowerCase() == classId.toLowerCase(),
-                            orElse: () => batches.isNotEmpty ? batches.first : const DepartmentClass(name: 'default', classTeacher: '', attendancePercent: 0),
+                          final matchingBatch = _findReportBatch(
+                            batches,
+                            classId,
                           );
-                          final batchId = matchingBatch.id ?? classId;
+                          final batchId = matchingBatch.id!;
                           final batchName = matchingBatch.name;
                           if (!context.mounted) return;
-                          _showCustomPreviewDialog(context, ref, batchId, batchName);
+                          _showCustomPreviewDialog(
+                            context,
+                            ref,
+                            batchId,
+                            batchName,
+                          );
                         } catch (e) {
                           if (!context.mounted) return;
                           ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('Preview error: $e'), backgroundColor: AppColors.danger),
+                            SnackBar(
+                              content: Text('Preview error: $e'),
+                              backgroundColor: AppColors.danger,
+                            ),
                           );
                         }
                       },
@@ -186,19 +294,28 @@ class _GenerateReportScreenState extends ConsumerState<GenerateReportScreen> {
                         try {
                           final repo = ref.read(departmentRepositoryProvider);
                           final batches = await repo.getClasses();
-                          final matchingBatch = batches.firstWhere(
-                            (b) => b.id == classId || b.name.toLowerCase() == classId.toLowerCase(),
-                            orElse: () => batches.isNotEmpty ? batches.first : const DepartmentClass(name: 'default', classTeacher: '', attendancePercent: 0),
+                          final matchingBatch = _findReportBatch(
+                            batches,
+                            classId,
                           );
-                          final batchId = matchingBatch.id ?? classId;
+                          final batchId = matchingBatch.id!;
                           final now = DateTime.now();
-                          final monthIdx = _monthNames.indexOf(_selectedMonth.split(' ').first) + 1;
+                          final monthIdx =
+                              _monthNames.indexOf(
+                                _selectedMonth.split(' ').first,
+                              ) +
+                              1;
                           final month = monthIdx > 0 ? monthIdx : now.month;
                           final year = now.year;
 
-                          final bytes = await repo.getBatchMonthlyPdfBytes(batchId, month, year);
+                          final bytes = await repo.getBatchMonthlyPdfBytes(
+                            batchId,
+                            month,
+                            year,
+                          );
                           final dir = await getApplicationDocumentsDirectory();
-                          final fileName = 'Monthly_Attendance_${_selectedMonth.replaceAll(' ', '_')}.pdf';
+                          final fileName =
+                              'Monthly_Attendance_${_selectedMonth.replaceAll(' ', '_')}.pdf';
                           final file = File('${dir.path}/$fileName');
                           await file.writeAsBytes(bytes);
 
@@ -209,17 +326,26 @@ class _GenerateReportScreenState extends ConsumerState<GenerateReportScreen> {
                               action: SnackBarAction(
                                 label: 'Open',
                                 onPressed: () {
-                                  Printing.sharePdf(bytes: bytes, filename: fileName);
+                                  Printing.sharePdf(
+                                    bytes: bytes,
+                                    filename: fileName,
+                                  );
                                 },
                               ),
                             ),
                           );
 
-                          await Printing.sharePdf(bytes: bytes, filename: fileName);
+                          await Printing.sharePdf(
+                            bytes: bytes,
+                            filename: fileName,
+                          );
                         } catch (e) {
                           if (!context.mounted) return;
                           ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('Download error: $e'), backgroundColor: AppColors.danger),
+                            SnackBar(
+                              content: Text('Download error: $e'),
+                              backgroundColor: AppColors.danger,
+                            ),
                           );
                         }
                       },
@@ -267,8 +393,7 @@ class _GenerateReportScreenState extends ConsumerState<GenerateReportScreen> {
                   final entry = visible[index];
                   return StudentListTile(
                     student: entry.student,
-                    trailing:
-                        AttendancePercentageBadge(percent: entry.percent),
+                    trailing: AttendancePercentageBadge(percent: entry.percent),
                   );
                 },
               ),
@@ -279,11 +404,18 @@ class _GenerateReportScreenState extends ConsumerState<GenerateReportScreen> {
     );
   }
 
-  void _showCustomPreviewDialog(BuildContext context, WidgetRef ref, String batchId, String batchName) async {
+  void _showCustomPreviewDialog(
+    BuildContext context,
+    WidgetRef ref,
+    String batchId,
+    String batchName,
+  ) async {
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (context) => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
+      builder: (context) => const Center(
+        child: CircularProgressIndicator(color: AppColors.primary),
+      ),
     );
 
     try {
@@ -304,7 +436,10 @@ class _GenerateReportScreenState extends ConsumerState<GenerateReportScreen> {
         barrierColor: Colors.black54,
         builder: (context) => Dialog(
           backgroundColor: Colors.transparent,
-          insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 24,
+            vertical: 32,
+          ),
           child: Container(
             width: 700,
             height: MediaQuery.of(context).size.height * 0.85,
@@ -333,23 +468,35 @@ class _GenerateReportScreenState extends ConsumerState<GenerateReportScreen> {
                         children: [
                           Text(
                             'Monthly Attendance Preview',
-                            style: AppTextStyles.heading.copyWith(fontSize: 18, fontWeight: FontWeight.w700),
+                            style: AppTextStyles.heading.copyWith(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                           const SizedBox(height: 2),
                           Text(
                             '$batchName · $_selectedMonth',
-                            style: AppTextStyles.small.copyWith(color: AppColors.textSecondary),
+                            style: AppTextStyles.small.copyWith(
+                              color: AppColors.textSecondary,
+                            ),
                           ),
                         ],
                       ),
                       IconButton(
-                        icon: const Icon(Icons.close, color: AppColors.headingText),
+                        icon: const Icon(
+                          Icons.close,
+                          color: AppColors.headingText,
+                        ),
                         onPressed: () => Navigator.pop(context),
                       ),
                     ],
                   ),
                 ),
-                const Divider(height: 24, thickness: 1, color: AppColors.outline),
+                const Divider(
+                  height: 24,
+                  thickness: 1,
+                  color: AppColors.outline,
+                ),
                 Expanded(
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(12),
@@ -363,7 +510,8 @@ class _GenerateReportScreenState extends ConsumerState<GenerateReportScreen> {
                         allowPrinting: false,
                         allowSharing: false,
                         maxPageWidth: 700,
-                        pdfFileName: 'Monthly_Attendance_${_selectedMonth.replaceAll(' ', '_')}.pdf',
+                        pdfFileName:
+                            'Monthly_Attendance_${_selectedMonth.replaceAll(' ', '_')}.pdf',
                       ),
                     ),
                   ),
@@ -378,13 +526,17 @@ class _GenerateReportScreenState extends ConsumerState<GenerateReportScreen> {
                         backgroundColor: AppColors.primary,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(AppRadius.medium),
-                          side: const BorderSide(color: AppColors.outline, width: 1),
+                          side: const BorderSide(
+                            color: AppColors.outline,
+                            width: 1,
+                          ),
                         ),
                       ),
                       onPressed: () async {
                         try {
                           final dir = await getApplicationDocumentsDirectory();
-                          final fileName = 'Monthly_Attendance_${_selectedMonth.replaceAll(' ', '_')}.pdf';
+                          final fileName =
+                              'Monthly_Attendance_${_selectedMonth.replaceAll(' ', '_')}.pdf';
                           final file = File('${dir.path}/$fileName');
                           await file.writeAsBytes(bytes);
 
@@ -395,22 +547,35 @@ class _GenerateReportScreenState extends ConsumerState<GenerateReportScreen> {
                               backgroundColor: AppColors.success,
                             ),
                           );
-                          await Printing.sharePdf(bytes: bytes, filename: fileName);
+                          await Printing.sharePdf(
+                            bytes: bytes,
+                            filename: fileName,
+                          );
                         } catch (e) {
                           if (!context.mounted) return;
                           ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('Download error: $e'), backgroundColor: AppColors.danger),
+                            SnackBar(
+                              content: Text('Download error: $e'),
+                              backgroundColor: AppColors.danger,
+                            ),
                           );
                         }
                       },
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Icon(Icons.file_download_outlined, color: Colors.white, size: 20),
+                          const Icon(
+                            Icons.file_download_outlined,
+                            color: Colors.white,
+                            size: 20,
+                          ),
                           const SizedBox(width: 8),
                           Text(
                             'Download PDF',
-                            style: AppTextStyles.heading.copyWith(color: Colors.white, fontSize: 15),
+                            style: AppTextStyles.heading.copyWith(
+                              color: Colors.white,
+                              fontSize: 15,
+                            ),
                           ),
                         ],
                       ),
@@ -426,14 +591,13 @@ class _GenerateReportScreenState extends ConsumerState<GenerateReportScreen> {
       if (!context.mounted) return;
       Navigator.pop(context); // pop loading
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Preview error: $e'), backgroundColor: AppColors.danger),
+        SnackBar(
+          content: Text('Preview error: $e'),
+          backgroundColor: AppColors.danger,
+        ),
       );
     }
   }
-
-
-
-
 }
 
 class _ReportEntry {

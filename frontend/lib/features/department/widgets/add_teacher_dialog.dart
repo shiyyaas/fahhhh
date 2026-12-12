@@ -35,12 +35,7 @@ class _AddTeacherDialogState extends ConsumerState<AddTeacherDialog> {
     'Android',
   ];
 
-  static const List<String> _classes = [
-    'S2 BCA',
-    'S4 BCA',
-    'S6 BCA',
-    'S8 BCA',
-  ];
+  static const List<String> _classes = ['S2 BCA', 'S4 BCA', 'S6 BCA', 'S8 BCA'];
 
   @override
   void dispose() {
@@ -60,8 +55,11 @@ class _AddTeacherDialogState extends ConsumerState<AddTeacherDialog> {
         final repo = ref.read(departmentRepositoryProvider);
         await repo.createTeacher(
           teacherName: name,
-          employeeId: 'EMP_${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
-          email: email.isNotEmpty ? email : '${name.toLowerCase().replaceAll(' ', '')}@mescas.org',
+          employeeId:
+              'EMP_${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
+          email: email.isNotEmpty
+              ? email
+              : '${name.toLowerCase().replaceAll(' ', '')}@mescas.org',
           phoneNo: phone,
         );
         ref.invalidate(departmentTeachersProvider);
@@ -80,11 +78,13 @@ class _AddTeacherDialogState extends ConsumerState<AddTeacherDialog> {
     final subjectsAsync = ref.watch(departmentSubjectsProvider);
     final classesAsync = ref.watch(departmentClassesProvider);
 
-    final liveSubjects = subjectsAsync.valueOrNull != null && subjectsAsync.valueOrNull!.isNotEmpty
+    final liveSubjects =
+        subjectsAsync.valueOrNull != null && subjectsAsync.valueOrNull!.isNotEmpty
         ? subjectsAsync.valueOrNull!.map((s) => s.name).toList()
         : _subjects;
 
-    final liveClasses = classesAsync.valueOrNull != null && classesAsync.valueOrNull!.isNotEmpty
+    final liveClasses =
+        classesAsync.valueOrNull != null && classesAsync.valueOrNull!.isNotEmpty
         ? classesAsync.valueOrNull!.map((c) => c.name).toList()
         : _classes;
 

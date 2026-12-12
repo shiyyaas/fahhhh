@@ -18,7 +18,8 @@ class SubjectSettingsScreen extends ConsumerStatefulWidget {
   const SubjectSettingsScreen({super.key});
 
   @override
-  ConsumerState<SubjectSettingsScreen> createState() => _SubjectSettingsScreenState();
+  ConsumerState<SubjectSettingsScreen> createState() =>
+      _SubjectSettingsScreenState();
 }
 
 class _SubjectSettingsScreenState extends ConsumerState<SubjectSettingsScreen> {
@@ -58,9 +59,13 @@ class _SubjectSettingsScreenState extends ConsumerState<SubjectSettingsScreen> {
 
     switch (_sortOption) {
       case 'Highest':
-        subjects.sort((a, b) => b.attendancePercent.compareTo(a.attendancePercent));
+        subjects.sort(
+          (a, b) => b.attendancePercent.compareTo(a.attendancePercent),
+        );
       case 'Lowest':
-        subjects.sort((a, b) => a.attendancePercent.compareTo(b.attendancePercent));
+        subjects.sort(
+          (a, b) => a.attendancePercent.compareTo(b.attendancePercent),
+        );
       default: // 'Roll No'
         subjects.sort((a, b) => a.rollNumber.compareTo(b.rollNumber));
     }

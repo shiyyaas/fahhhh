@@ -1,8 +1,7 @@
-
 const express = require("express");
 const router = express.Router();
 
-const { login } = require("../controllers/authController");
+const { login, getProfile, updateProfile } = require("../controllers/authController");
 
 const {
   forgotPassword,
@@ -18,7 +17,9 @@ router.post("/login", authRateLimit, login);
 router.post("/forgot-password", authRateLimit, forgotPassword);
 router.post("/reset-password", authRateLimit, resetPassword);
 
-// Avatar update
-router.put("/avatar",verifyToken,upload.single("avatar"),updateAvatar);
+// Authenticated self-service profile & avatar
+router.get("/profile", verifyToken, getProfile);
+router.put("/profile", verifyToken, updateProfile);
+router.put("/avatar", verifyToken, upload.single("avatar"), updateAvatar);
 
 module.exports = router;

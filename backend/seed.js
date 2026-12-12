@@ -136,25 +136,36 @@ async function seed() {
 
     // 3. Batches: preserve the original batch names.
     const batchSeeds = [
-      { batchName: "S2 BCA", admissionYear: 2024, currentSemester: 2, startYear: 2024, endYear: 2027 },
-      { batchName: "S4 BCA", admissionYear: 2023, currentSemester: 4, startYear: 2023, endYear: 2026 },
-      { batchName: "S6 BCA", admissionYear: 2022, currentSemester: 6, startYear: 2022, endYear: 2025 },
+      { batchName: "S2 BCA", admissionYear: 2024, currentSemester: 2, startYear: 2024, endYear: 2027, classTeacher: teachers[2]?._id || null },
+      { batchName: "S4 BCA", admissionYear: 2023, currentSemester: 4, startYear: 2023, endYear: 2026, classTeacher: teachers[0]?._id || null },
+      { batchName: "S6 BCA", admissionYear: 2022, currentSemester: 6, startYear: 2022, endYear: 2025, classTeacher: teachers[1]?._id || null },
     ];
 
     const batches = [];
     for (const item of batchSeeds) {
-      batches.push(
-        await findOrCreate(
-          Batch,
-          { batchName: item.batchName },
-          {
-            ...item,
-            program: "BCA",
-            department: "Computer Science",
-            isActive: true,
-          }
-        )
+      const batch = await findOrCreate(
+        Batch,
+        { batchName: item.batchName, department: "Computer Science" },
+        {
+          ...item,
+          classTeacher: null,
+          program: "BCA",
+          department: "Computer Science",
+          isActive: true,
+        }
       );
+      if (item.classTeacher && !batch.classTeacher && batch.isActive) {
+        if (await Batch.exists({ classTeacher: item.classTeacher, isActive: true })) {
+          const teacher = teachers.find((entry) => String(entry._id) === String(item.classTeacher));
+          console.warn(`Seed skipped ${item.batchName}: ${teacher?.teacherName ?? item.classTeacher} already leads an active batch.`);
+        } else {
+          await Batch.updateOne(
+            { _id: batch._id, classTeacher: null },
+            { $set: { classTeacher: item.classTeacher } }
+          );
+        }
+      }
+      batches.push(batch);
     }
 
     // 4. Subjects: 8 subjects per semester, 24 total.

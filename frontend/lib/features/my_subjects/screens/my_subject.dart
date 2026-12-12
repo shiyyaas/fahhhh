@@ -47,7 +47,19 @@ class _MySubjectState extends ConsumerState<MySubject> {
 
     // Deterministic mock attendance pattern.
     const List<int> attendancePattern = [
-      95, 82, 90, 65, 88, 74, 95, 78, 85, 70, 92, 80, 66,
+      95,
+      82,
+      90,
+      65,
+      88,
+      74,
+      95,
+      78,
+      85,
+      70,
+      92,
+      80,
+      66,
     ];
 
     final subjectsAsync = ref.watch(departmentSubjectsProvider);
@@ -58,13 +70,18 @@ class _MySubjectState extends ConsumerState<MySubject> {
         if (deptSubjects.isNotEmpty) {
           if (isStudent) {
             final String sem = user?.semester ?? '2';
-            final filtered = deptSubjects.where((s) => s.semester == null || s.semester.toString() == sem).toList();
+            final filtered = deptSubjects
+                .where(
+                  (s) => s.semester == null || s.semester.toString() == sem,
+                )
+                .toList();
             final listToUse = filtered.isNotEmpty ? filtered : deptSubjects;
             return List.generate(listToUse.length, (index) {
               final sub = listToUse[index];
               return MySubjectItem(
                 id: sub.id,
                 name: sub.name,
+                subjectCode: sub.subjectCode ?? sub.rollNumber,
                 classes: sub.teacher.isNotEmpty ? sub.teacher : 'Faculty',
                 attendancePercent: sub.attendancePercent > 0
                     ? sub.attendancePercent
@@ -76,7 +93,9 @@ class _MySubjectState extends ConsumerState<MySubject> {
             final filtered = deptSubjects.where((s) {
               final tName = s.teacher.toLowerCase();
               final uName = teacherName.toLowerCase();
-              return tName.contains(uName) || uName.contains(tName) || tName == 'faculty';
+              return tName.contains(uName) ||
+                  uName.contains(tName) ||
+                  tName == 'faculty';
             }).toList();
             final listToUse = filtered.isNotEmpty ? filtered : deptSubjects;
             return List.generate(listToUse.length, (index) {
@@ -84,7 +103,8 @@ class _MySubjectState extends ConsumerState<MySubject> {
               return MySubjectItem(
                 id: sub.id,
                 name: sub.name,
-                classes: sub.rollNumber.isNotEmpty ? 'S2 BCA (${sub.rollNumber})' : 'S2 BCA',
+                subjectCode: sub.subjectCode ?? sub.rollNumber,
+                classes: 'Select a class',
                 attendancePercent: sub.attendancePercent > 0
                     ? sub.attendancePercent
                     : attendancePattern[index % attendancePattern.length],
@@ -99,17 +119,24 @@ class _MySubjectState extends ConsumerState<MySubject> {
 
     final query = _query.trim().toLowerCase();
     final subjects = rawSubjects
-        .where((s) =>
-            query.isEmpty ||
-            s.name.toLowerCase().contains(query) ||
-            s.classes.toLowerCase().contains(query))
+        .where(
+          (s) =>
+              query.isEmpty ||
+              s.name.toLowerCase().contains(query) ||
+              s.subjectCode.toLowerCase().contains(query) ||
+              (isStudent && s.classes.toLowerCase().contains(query)),
+        )
         .toList();
 
     switch (_sortOption) {
       case 'Highest':
-        subjects.sort((a, b) => b.attendancePercent.compareTo(a.attendancePercent));
+        subjects.sort(
+          (a, b) => b.attendancePercent.compareTo(a.attendancePercent),
+        );
       case 'Lowest':
-        subjects.sort((a, b) => a.attendancePercent.compareTo(b.attendancePercent));
+        subjects.sort(
+          (a, b) => a.attendancePercent.compareTo(b.attendancePercent),
+        );
       default: // 'Roll No'
         subjects.sort((a, b) => a.name.compareTo(b.name));
     }
@@ -117,78 +144,63 @@ class _MySubjectState extends ConsumerState<MySubject> {
     return Scaffold(
       body: AppScreenScaffold(
         child: Column(
-            children: [
-              const SizedBox(height: 8),
-              _MySubjectHeader(subjectCount: subjects.length),
-              const SizedBox(height: 14),
-              const AttendanceChart(),
-              const SizedBox(height: 14),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: AppSearchBar(
-                        controller: _searchController,
-                        onChanged: (val) => setState(() => _query = val),
-                      ),
+          children: [
+            const SizedBox(height: 8),
+            _MySubjectHeader(subjectCount: subjects.length),
+            const SizedBox(height: 14),
+            const AttendanceChart(),
+            const SizedBox(height: 14),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: AppSearchBar(
+                      controller: _searchController,
+                      onChanged: (val) => setState(() => _query = val),
                     ),
-                    const SizedBox(width: 10),
-                    SortDropdown(
-                      value: _sortOption,
-                      onChanged: (val) => setState(() => _sortOption = val),
-                    ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 10),
+                  SortDropdown(
+                    value: _sortOption,
+                    onChanged: (val) => setState(() => _sortOption = val),
+                  ),
+                ],
               ),
-              const SizedBox(height: 6),
-              Expanded(
-                child: ListView.builder(
-                  padding: const EdgeInsets.only(bottom: 30),
-                  itemCount: subjects.length,
-                  itemBuilder: (context, index) {
-                    final item = subjects[index];
-                    if (isStudent) {
-                      return MySubjectListTile(
-                        item: item,
-                        onTap: () {
-                          if (!context.mounted) return;
-                          context.push(
-                            '/student-subject-details/${Uri.encodeComponent(item.name)}/${Uri.encodeComponent(item.classes)}?id=${Uri.encodeComponent(item.id ?? "")}',
-                          );
-                        },
-                      );
-                    }
-                    // Teacher / Class Teacher flow
-                    final classList = item.classes.isEmpty
-                        ? <String>[]
-                        : item.classes
-                            .split(',')
-                            .map((c) => c.trim())
-                            .where((c) => c.isNotEmpty)
-                            .toList();
-                    final bool hasMultipleClasses = classList.length > 1;
-                    final String primaryClass =
-                        hasMultipleClasses ? '' : (classList.isNotEmpty ? classList.first : 'S2 BCA');
+            ),
+            const SizedBox(height: 6),
+            Expanded(
+              child: ListView.builder(
+                padding: const EdgeInsets.only(bottom: 30),
+                itemCount: subjects.length,
+                itemBuilder: (context, index) {
+                  final item = subjects[index];
+                  if (isStudent) {
                     return MySubjectListTile(
                       item: item,
                       onTap: () {
                         if (!context.mounted) return;
-                        if (hasMultipleClasses) {
-                          context.push(
-                            '/subject-classes/${Uri.encodeComponent(item.name)}?id=${Uri.encodeComponent(item.id ?? "")}',
-                          );
-                        } else {
-                          context.push(
-                            '/subject-details/${Uri.encodeComponent(item.name)}/${Uri.encodeComponent(primaryClass)}?id=${Uri.encodeComponent(item.id ?? "")}',
-                          );
-                        }
+                        context.push(
+                          '/student-subject-details/${Uri.encodeComponent(item.name)}/${Uri.encodeComponent(item.classes)}?id=${Uri.encodeComponent(item.id ?? "")}',
+                        );
                       },
                     );
-                  },
-                ),
+                  }
+                  // Teacher / Class Teacher flow
+                  return MySubjectListTile(
+                    item: item,
+                    onTap: () {
+                      if (!context.mounted) return;
+                      context.push(
+                        '/subject-classes/${Uri.encodeComponent(item.name)}'
+                        '?id=${Uri.encodeComponent(item.id ?? "")}',
+                      );
+                    },
+                  );
+                },
               ),
-            ],
+            ),
+          ],
         ),
       ),
     );

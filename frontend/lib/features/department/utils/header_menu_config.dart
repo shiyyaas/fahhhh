@@ -1,17 +1,23 @@
-enum HeaderPageType {
-  department,
-  myClass,
-}
+enum HeaderPageType { department, myClass }
 
 class HeaderMenuConfig {
   /// Route for a header-menu option, or null when the option is not yet wired.
   ///
   /// Pass [pageType] so that 'Timetable' resolves to the admin editable view
   /// from the Department screen and to the read-only teacher view from My Class.
-  static String? routeFor(String option, {HeaderPageType? pageType, String? classId}) {
+  static String? routeFor(
+    String option, {
+    HeaderPageType? pageType,
+    String? classId,
+  }) {
     switch (option) {
       case 'Generate Report':
-        return '/generate-report';
+        return classId == null || classId.trim().isEmpty
+            ? '/generate-report'
+            : Uri(
+                path: '/generate-report',
+                queryParameters: {'classId': classId},
+              ).toString();
       case 'Timetable':
         // Department (admin/HOD) → full admin timetable with edit capability.
         // My Class → class timetable view with no dropdown.
@@ -52,20 +58,13 @@ class HeaderMenuConfig {
       // 0 = "Classes", 1 = "Teachers"
       final isTeachers = activeSegmentLabel != null
           ? (activeSegmentLabel.toLowerCase() == 'teachers' ||
-              activeSegmentLabel.toLowerCase() == 'teacher')
+                activeSegmentLabel.toLowerCase() == 'teacher')
           : selectedSegmentIndex == 1;
 
       if (isTeachers) {
-        return const [
-          'Timetable',
-          'Archived Batches',
-          'Teachers Settings',
-        ];
+        return const ['Timetable', 'Archived Batches', 'Teachers Settings'];
       } else {
-        return const [
-          'Timetable',
-          'Archived Batches',
-        ];
+        return const ['Timetable', 'Archived Batches'];
       }
     } else {
       // My Class Page

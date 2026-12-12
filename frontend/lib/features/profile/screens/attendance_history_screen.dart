@@ -137,7 +137,7 @@ class _AttendanceHistoryScreenState
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider).user;
-    final studentId = user?.profileId ?? '';
+    final studentId = user?.studentId ?? user?.profileId ?? '';
 
     final historyAsync = ref.watch(studentAttendanceHistoryProvider(studentId));
     final timetableAsync = ref.watch(userTimetableProvider);

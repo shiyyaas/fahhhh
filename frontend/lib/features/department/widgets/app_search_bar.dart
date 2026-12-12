@@ -125,12 +125,15 @@ class _SearchBarState extends State<AppSearchBar> {
         ),
         textAlignVertical: TextAlignVertical.center,
         decoration: InputDecoration(
-            filled: false,
-            fillColor: Colors.transparent,
-            hoverColor: Colors.transparent,
-            
+          filled: false,
+          fillColor: Colors.transparent,
+          hoverColor: Colors.transparent,
+
           isDense: true,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 8,
+          ),
           prefixIcon: Padding(
             padding: const EdgeInsets.only(left: 12, right: 4),
             child: Icon(
@@ -139,7 +142,10 @@ class _SearchBarState extends State<AppSearchBar> {
               color: _isFocused ? AppColors.primary : AppColors.textSecondary,
             ),
           ),
-          prefixIconConstraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+          prefixIconConstraints: const BoxConstraints(
+            minWidth: 32,
+            minHeight: 32,
+          ),
           suffixIcon: _hasText
               ? Padding(
                   padding: const EdgeInsets.only(right: 12),
@@ -156,7 +162,10 @@ class _SearchBarState extends State<AppSearchBar> {
                   ),
                 )
               : const SizedBox.shrink(),
-          suffixIconConstraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+          suffixIconConstraints: const BoxConstraints(
+            minWidth: 32,
+            minHeight: 32,
+          ),
           hintText: widget.hintText,
           hintStyle: AppTextStyles.sfPRO.copyWith(
             fontSize: 13.5,

@@ -1,20 +1,16 @@
 import 'package:dio/dio.dart';
+
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
-import '../../../core/network/auth_token_store.dart';
 import '../models/current_user.dart';
 import '../models/user_role.dart';
 import 'auth_repository.dart';
 
 class NetworkAuthRepository implements AuthRepository {
   final ApiClient _apiClient;
-  final AuthTokenStore _tokenStore;
 
-  NetworkAuthRepository({
-    required ApiClient apiClient,
-    required AuthTokenStore tokenStore,
-  })  : _apiClient = apiClient,
-        _tokenStore = tokenStore;
+  NetworkAuthRepository({required ApiClient apiClient})
+    : _apiClient = apiClient;
 
   @override
   Future<CurrentUser> login(String email, String password) async {
@@ -23,17 +19,14 @@ class NetworkAuthRepository implements AuthRepository {
     if (trimmedEmail.isEmpty) {
       throw Exception("Email cannot be empty");
     }
-    if (password.isEmpty) {
+    if (password.trim().isEmpty) {
       throw Exception("Password cannot be empty");
     }
 
     try {
       final response = await _apiClient.post(
         ApiEndpoints.login,
-        data: {
-          'email': trimmedEmail,
-          'password': password,
-        },
+        data: {'email': trimmedEmail, 'password': password},
       );
 
       final data = response.data as Map<String, dynamic>;
@@ -45,7 +38,6 @@ class NetworkAuthRepository implements AuthRepository {
       if (token == null || token.isEmpty) {
         throw Exception('Login response did not include a session token');
       }
-      await _tokenStore.save(token);
 
       final userMap = data['user'] as Map<String, dynamic>;
       final rawRole = (userMap['role'] as String? ?? 'STUDENT').toUpperCase();
@@ -66,19 +58,40 @@ class NetworkAuthRepository implements AuthRepository {
       final currentUser = CurrentUser(
         id: userMap['id'] as String? ?? userMap['_id'] as String?,
         profileId: userMap['profileId'] as String?,
+        studentId: userMap['studentId'] as String?,
+        teacherId: userMap['teacherId'] as String?,
         batchId: userMap['batchId'] as String?,
+        employeeId: userMap['employeeId'] as String?,
+        rollNumber:
+            userMap['registerNo'] as String? ??
+            userMap['rollNumber'] as String?,
+        isClassTeacher: userMap['isClassTeacher'] as bool? ?? false,
+        assignedClassId: userMap['assignedClassId'] as String?,
+        assignedClassName: userMap['assignedClassName'] as String?,
+        className:
+            userMap['assignedClassName'] as String? ??
+            userMap['className'] as String?,
         name: userMap['name'] as String? ?? 'User',
         email: userMap['email'] as String? ?? trimmedEmail,
         role: role,
         isHOD: isHOD,
-        departmentId: userMap['department'] as String? ?? 'Department of Computer Science',
-        designation: isHOD ? 'Head Of Department' : (role == UserRole.teacher ? 'Assistant Professor' : null),
+        departmentId:
+            userMap['department'] as String? ??
+            'Department of Computer Science',
+        designation: isHOD
+            ? 'Head Of Department'
+            : (role == UserRole.teacher ? 'Assistant Professor' : null),
         phone: userMap['phone'] as String? ?? '',
-        imageUrl: (userMap['avatar'] != null && (userMap['avatar'] as String).isNotEmpty)
+        imageUrl:
+            (userMap['avatar'] != null &&
+                (userMap['avatar'] as String).isNotEmpty)
             ? ApiEndpoints.resolveUrl(userMap['avatar'] as String)
-            : (role == UserRole.student ? 'assets/images/student.png' : 'assets/images/profile.png'),
+            : (role == UserRole.student
+                  ? 'assets/images/student.png'
+                  : 'assets/images/profile.png'),
       );
 
+      await _apiClient.saveSessionToken(token);
       return currentUser;
     } on DioException catch (e) {
       if (e.response != null && e.response?.data is Map) {
@@ -88,7 +101,9 @@ class NetworkAuthRepository implements AuthRepository {
       } else if (e.type == DioExceptionType.connectionTimeout ||
           e.type == DioExceptionType.receiveTimeout ||
           e.type == DioExceptionType.connectionError) {
-        throw Exception('Cannot connect to server at ${ApiEndpoints.baseUrl}. Ensure backend is running.');
+        throw Exception(
+          'Cannot connect to server at ${ApiEndpoints.baseUrl}. Ensure backend is running.',
+        );
       }
       throw Exception(e.message ?? 'Unknown connection error');
     } catch (e) {

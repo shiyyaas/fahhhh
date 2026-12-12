@@ -53,6 +53,7 @@ class AttendanceRepository {
     required List<Map<String, dynamic>> records,
     int concurrency = 6,
   }) async {
+    if (concurrency < 1) throw ArgumentError.value(concurrency, 'concurrency');
     var saved = 0;
     var failed = 0;
     String? firstError;
@@ -69,7 +70,8 @@ class AttendanceRepository {
             final data = response.data;
             return data is Map && data['success'] == true
                 ? null
-                : (data is Map ? data['message']?.toString() : 'Unexpected server response');
+                : ((data is Map ? data['message']?.toString() : null) ??
+                      'Unexpected server response');
           } on DioException catch (e) {
             final data = e.response?.data;
             return data is Map && data['message'] != null
@@ -103,11 +105,15 @@ class AttendanceRepository {
     if (studentId.isEmpty) {
       throw Exception('This account is not linked to a student profile.');
     }
-    final response = await _apiClient.dio.get(ApiEndpoints.attendancePercentage(studentId));
+    final response = await _apiClient.dio.get(
+      ApiEndpoints.attendancePercentage(studentId),
+    );
     final data = response.data;
     if (data is! Map || data['success'] != true) {
       throw Exception(
-        data is Map ? data['message'] ?? 'Unable to load attendance percentage' : 'Invalid server response',
+        data is Map
+            ? data['message'] ?? 'Unable to load attendance percentage'
+            : 'Invalid server response',
       );
     }
     return Map<String, dynamic>.from(data);
@@ -115,14 +121,12 @@ class AttendanceRepository {
 
   /// Get batch attendance list
   Future<List<dynamic>> getBatchAttendance(String batchId) async {
-    final response = await _apiClient.dio.get(ApiEndpoints.batchAttendance(batchId));
-    final data = response.data;
-    if (data is! Map || data['success'] != true) {
-      throw Exception(
-        data is Map ? data['message'] ?? 'Unable to load batch attendance' : 'Invalid server response',
-      );
-    }
-    return (data['attendance'] as List?) ?? [];
+    if (batchId.isEmpty) return [];
+    return _apiClient.getAllPages(
+      ApiEndpoints.batchAttendance(batchId),
+      listKey: 'attendance',
+      errorMessage: 'Unable to load batch attendance',
+    );
   }
 
   /// Get student attendance list
@@ -130,30 +134,30 @@ class AttendanceRepository {
     if (studentId.isEmpty) {
       throw Exception('This account is not linked to a student profile.');
     }
-    final response = await _apiClient.dio.get(ApiEndpoints.studentAttendance(studentId));
-    final data = response.data;
-    if (data is! Map || data['success'] != true) {
-      throw Exception(
-        data is Map ? data['message'] ?? 'Unable to load attendance' : 'Invalid server response',
-      );
-    }
-    return (data['attendance'] as List?) ?? [];
+    final items = await _apiClient.getAllPages(
+      ApiEndpoints.studentAttendance(studentId),
+      listKey: 'attendance',
+      errorMessage: 'Unable to load student attendance',
+    );
+    return items;
   }
 
   /// Attendance already recorded for a subject. Teachers may call this.
-  Future<List<Map<String, dynamic>>> getSubjectAttendance(String subjectId) async {
-    final response = await _apiClient.dio.get(ApiEndpoints.subjectAttendance(subjectId));
-    final data = response.data;
-    if (data is! Map || data['success'] != true) {
-      throw Exception(
-        data is Map ? data['message'] ?? 'Unable to load subject attendance' : 'Invalid server response',
-      );
-    }
-    final list = (data['attendance'] as List?) ?? const [];
-    return list
-        .whereType<Map>()
-        .map((item) => Map<String, dynamic>.from(item))
-        .toList();
+  Future<List<Map<String, dynamic>>> getSubjectAttendance(
+    String subjectId, {
+    String? batchId,
+    String? date,
+  }) async {
+    final items = await _apiClient.getAllPages(
+      ApiEndpoints.subjectAttendance(subjectId),
+      listKey: 'attendance',
+      errorMessage: 'Unable to load subject attendance',
+      filters: {
+        if (batchId != null) 'batchId': batchId,
+        if (date != null) 'date': date,
+      },
+    );
+    return items.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
   }
 
   /// Local midnight, without a timezone suffix: the server normalises the

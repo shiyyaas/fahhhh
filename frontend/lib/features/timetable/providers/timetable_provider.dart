@@ -1,4 +1,3 @@
- 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -67,10 +66,7 @@ class TimetableNotifier extends _$TimetableNotifier {
       batchId: slot.batchId,
     );
 
-    state = [
-      ...state.where((item) => item.id != displaySlot.id),
-      displaySlot,
-    ];
+    state = [...state.where((item) => item.id != displaySlot.id), displaySlot];
     _invalidateTimetableQueries();
     return displaySlot;
   }
@@ -78,7 +74,9 @@ class TimetableNotifier extends _$TimetableNotifier {
   /// Updates an existing MongoDB timetable entry and replaces local state.
   Future<TimetableSlot> saveSlot(TimetableSlot slot) async {
     if (slot.id.isEmpty) {
-      throw ArgumentError('Cannot update a timetable entry without a MongoDB ID.');
+      throw ArgumentError(
+        'Cannot update a timetable entry without a MongoDB ID.',
+      );
     }
 
     final repository = ref.read(timetableRepositoryProvider);
@@ -105,7 +103,6 @@ class TimetableNotifier extends _$TimetableNotifier {
     _invalidateTimetableQueries();
   }
 
-  /// Local-only status flip after the server accepted the marks.
   void markRecorded(String slotId) {
     state = [
       for (final slot in state)
@@ -141,14 +138,54 @@ final allTimetableProvider = FutureProvider<List<TimetableSlot>>((ref) async {
 
 final batchTimetableProvider =
     FutureProvider.family<List<TimetableSlot>, String>((ref, batchId) async {
-  final repository = ref.watch(timetableRepositoryProvider);
-  return repository.getBatchTimetable(batchId);
-});
+      final repository = ref.watch(timetableRepositoryProvider);
+      return repository.getBatchTimetable(batchId);
+    });
 
 final teacherTimetableProvider =
     FutureProvider.family<List<TimetableSlot>, String>((ref, teacherId) async {
-  final repository = ref.watch(timetableRepositoryProvider);
-  return repository.getTeacherTimetable(teacherId);
+      final repository = ref.watch(timetableRepositoryProvider);
+      return repository.getTeacherTimetable(teacherId);
+    });
+
+final classTimetableProvider =
+    FutureProvider.family<List<TimetableSlot>, String>((ref, classId) async {
+      if (classId.isEmpty) {
+        throw const TimetableScopeException(
+          'Choose a class to view its timetable.',
+        );
+      }
+      if (RegExp(r'^[a-fA-F0-9]{24}$').hasMatch(classId)) {
+        return ref.watch(batchTimetableProvider(classId).future);
+      }
+      final classes = await ref.watch(departmentClassesProvider.future);
+      final matches = classes.where(
+        (batch) =>
+            batch.id != null &&
+            batch.name.trim().toLowerCase() == classId.toLowerCase(),
+      );
+      if (matches.length != 1) {
+        throw const TimetableScopeException(
+          'Unable to identify the selected class.',
+        );
+      }
+      return ref.watch(batchTimetableProvider(matches.single.id!).future);
+    });
+
+final currentUserTimetableProvider = userTimetableProvider;
+
+// Home shows an HOD's own teaching schedule; timetable administration keeps
+// using the department-wide currentUserTimetableProvider.
+final homeTimetableProvider = FutureProvider<List<TimetableSlot>>((ref) async {
+  final user = ref.watch(authProvider).user;
+  if (user?.isHOD ?? false) {
+    final teacherId = user?.teacherId ?? user?.profileId;
+    if (teacherId == null || teacherId.isEmpty) {
+      throw const TimetableScopeException('Your account is not linked to a teacher profile.');
+    }
+    return ref.watch(teacherTimetableProvider(teacherId).future);
+  }
+  return ref.watch(currentUserTimetableProvider.future);
 });
 
 /// Thrown when the app cannot resolve which slice of the timetable the current
@@ -199,10 +236,8 @@ final userTimetableProvider = FutureProvider<List<TimetableSlot>>((ref) async {
   final user = auth.user;
   if (user == null) return const [];
 
-  final repository = ref.watch(timetableRepositoryProvider);
-
   if (user.isHOD) {
-    return repository.getAllTimetable();
+    return ref.watch(allTimetableProvider.future);
   }
 
   if (auth.role == UserRole.student) {
@@ -213,16 +248,17 @@ final userTimetableProvider = FutureProvider<List<TimetableSlot>>((ref) async {
         'Your account is not linked to a batch yet. Contact your department.',
       );
     }
-    return repository.getBatchTimetable(batchId);
+    return ref.watch(batchTimetableProvider(batchId).future);
   }
 
-  final teacherId = user.profileId ?? await _resolveTeacherId(ref);
+  final teacherId =
+      user.teacherId ?? user.profileId ?? await _resolveTeacherId(ref);
   if (teacherId == null || teacherId.isEmpty) {
     throw const TimetableScopeException(
       'Your account is not linked to a teacher profile yet. Contact your department.',
     );
   }
-  return repository.getTeacherTimetable(teacherId);
+  return ref.watch(teacherTimetableProvider(teacherId).future);
 });
 
 /// `GET /api/teachers` is HOD-only, so a teacher cannot look up their own

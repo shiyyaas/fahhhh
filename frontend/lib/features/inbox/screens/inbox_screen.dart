@@ -37,9 +37,24 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
   late List<InboxMessage> _teacherMessages;
   late List<InboxMessage> _studentMessages;
 
-  static const List<String> _adminFilters = ['All', 'Teacher', 'Student', 'Leave'];
-  static const List<String> _teacherFilters = ['All', 'Accepted', 'Rejected', 'Leave'];
-  static const List<String> _studentFilters = ['All', 'Under Review', 'Verified', 'Rejected'];
+  static const List<String> _adminFilters = [
+    'All',
+    'Teacher',
+    'Student',
+    'Leave',
+  ];
+  static const List<String> _teacherFilters = [
+    'All',
+    'Accepted',
+    'Rejected',
+    'Leave',
+  ];
+  static const List<String> _studentFilters = [
+    'All',
+    'Under Review',
+    'Verified',
+    'Rejected',
+  ];
 
   @override
   void initState() {
@@ -59,6 +74,13 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     return auth.role == UserRole.student;
   }
 
+  bool _isLeaveType(InboxMessageType type) {
+    return type == InboxMessageType.leaveRequest ||
+        type == InboxMessageType.leaveRecommended ||
+        type == InboxMessageType.leaveApproved ||
+        type == InboxMessageType.leaveRejected;
+  }
+
   List<InboxMessage> _getFilteredMessages(List<InboxMessage> source) {
     if (_isAdmin) {
       if (_selectedFilter == 1) {
@@ -70,9 +92,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
             .where((m) => m.type == InboxMessageType.studentIssueReport)
             .toList();
       } else if (_selectedFilter == 3) {
-        return source
-            .where((m) => m.type == InboxMessageType.leaveRequest)
-            .toList();
+        return source.where((m) => _isLeaveType(m.type)).toList();
       }
       return source;
     } else if (!_isStudent) {
@@ -86,91 +106,273 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
             .where((m) => m.type == InboxMessageType.teacherSwapRejected)
             .toList();
       } else if (_selectedFilter == 3) {
-        return source
-            .where((m) => m.type == InboxMessageType.leaveApproved)
-            .toList();
+        return source.where((m) => _isLeaveType(m.type)).toList();
       }
       return source;
     } else {
       // Student role
       if (_selectedFilter == 1) {
         return source
-            .where((m) => m.type == InboxMessageType.studentIssueReview)
+            .where(
+              (m) =>
+                  m.type == InboxMessageType.studentIssueReview ||
+                  m.type == InboxMessageType.leaveRequest ||
+                  m.type == InboxMessageType.leaveRecommended,
+            )
             .toList();
       } else if (_selectedFilter == 2) {
         return source
-            .where((m) => m.type == InboxMessageType.studentIssueVerified)
+            .where(
+              (m) =>
+                  m.type == InboxMessageType.studentIssueVerified ||
+                  m.type == InboxMessageType.leaveApproved,
+            )
             .toList();
       } else if (_selectedFilter == 3) {
         return source
-            .where((m) => m.type == InboxMessageType.studentIssueRejected)
+            .where(
+              (m) =>
+                  m.type == InboxMessageType.studentIssueRejected ||
+                  m.type == InboxMessageType.leaveRejected,
+            )
             .toList();
       }
       return source;
     }
   }
 
+  void _showMessage(String message, {bool isError = false}) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(message),
+      backgroundColor: isError ? AppColors.danger : AppColors.primary,
+      duration: const Duration(seconds: 3),
+    ));
+  }
+
   Future<void> _handleAccept(InboxMessage message) async {
-    if (message.type != InboxMessageType.leaveRequest) {
-      _showMessage(
-        'Swap requests cannot be accepted from the app yet.',
-        isError: true,
-      );
+    final authUser = ref.read(authProvider).user;
+    final profileId = authUser?.id ?? authUser?.effectiveProfileId ?? '';
+
+    if (_isLeaveType(message.type)) {
+      final repo = ref.read(inboxRepositoryProvider);
+      final bool ok;
+      final String successText;
+      if (!_isAdmin && !_isStudent) {
+        ok = await repo.recommendLeave(message.id);
+        successText = 'Leave request recommended to HOD.';
+      } else {
+        ok = await repo.approveLeave(message.id);
+        successText = 'Leave request approved.';
+      }
+      if (!mounted) return;
+      if (!ok) {
+        _showMessage('Failed to update leave request.', isError: true);
+        return;
+      }
+      ref.invalidate(pendingLeavesProvider);
+      if (profileId.isNotEmpty) {
+        ref.invalidate(userNotificationsProvider(profileId));
+      }
+      _showMessage(successText);
       return;
     }
 
-    final approved =
-        await ref.read(inboxRepositoryProvider).approveLeave(message.id);
-    if (!mounted) return;
-
-    if (!approved) {
-      _showMessage('The leave request was not approved.', isError: true);
-      return;
-    }
-
-    setState(() => _adminMessages.removeWhere((m) => m.id == message.id));
-    ref.invalidate(pendingLeavesProvider);
-    _showMessage('Leave request approved.');
+    _showMessage('Swap requests cannot be accepted from the app yet.', isError: true);
   }
 
   Future<void> _handleReject(InboxMessage message) async {
-    if (message.type != InboxMessageType.leaveRequest) {
-      _showMessage(
-        'Only leave requests can be rejected from the app right now.',
-        isError: true,
-      );
+    final authUser = ref.read(authProvider).user;
+    final profileId = authUser?.id ?? authUser?.effectiveProfileId ?? '';
+
+    if (_isLeaveType(message.type)) {
+      final ok = await ref
+          .read(inboxRepositoryProvider)
+          .rejectLeave(message.id);
+      if (!mounted) return;
+      if (!ok) {
+        _showMessage('Failed to reject leave request.', isError: true);
+        return;
+      }
+      ref.invalidate(pendingLeavesProvider);
+      if (profileId.isNotEmpty) {
+        ref.invalidate(userNotificationsProvider(profileId));
+      }
+      _showMessage('Leave request rejected.', isError: true);
       return;
     }
 
-    final rejected =
-        await ref.read(inboxRepositoryProvider).rejectLeave(message.id);
-    if (!mounted) return;
-
-    if (!rejected) {
-      _showMessage('The leave request was not rejected.', isError: true);
-      return;
-    }
-
-    setState(() => _adminMessages.removeWhere((m) => m.id == message.id));
-    ref.invalidate(pendingLeavesProvider);
-    _showMessage('Leave request rejected.', isError: true);
+    const text = 'Only leave requests can be rejected from the app right now.';
+    _showMessage(text, isError: true);
   }
 
   void _handleReview(InboxMessage message) {
-    _showMessage(
-      'Attendance issues are not reviewed in the app yet.',
-      isError: true,
-    );
+    setState(() {
+      _adminMessages.removeWhere((m) => m.id == message.id);
+    });
+
+    if (!mounted) return;
+    _showMessage('Attendance issue marked for review.');
   }
 
-  void _showMessage(String text, {bool isError = false}) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(text),
-        backgroundColor: isError ? const Color(0xFFEB2E2E) : AppColors.primary,
-        duration: const Duration(seconds: 3),
-      ),
+  Future<void> _showApplyLeaveDialog() async {
+    final reasonController = TextEditingController();
+    DateTime fromDate = DateTime.now();
+    DateTime toDate = DateTime.now();
+    bool isSubmitting = false;
+
+    String formatDate(DateTime d) =>
+        '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: const Text('Apply for Leave'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TextField(
+                      controller: reasonController,
+                      maxLines: 3,
+                      decoration: const InputDecoration(
+                        labelText: 'Reason',
+                        hintText: 'Enter reason for leave',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: isSubmitting
+                                ? null
+                                : () async {
+                                    final picked = await showDatePicker(
+                                      context: context,
+                                      initialDate: fromDate,
+                                      firstDate: DateTime.now().subtract(
+                                        const Duration(days: 7),
+                                      ),
+                                      lastDate: DateTime.now().add(
+                                        const Duration(days: 365),
+                                      ),
+                                    );
+                                    if (picked != null) {
+                                      setDialogState(() {
+                                        fromDate = picked;
+                                        if (toDate.isBefore(fromDate)) {
+                                          toDate = fromDate;
+                                        }
+                                      });
+                                    }
+                                  },
+                            icon: const Icon(Icons.date_range, size: 16),
+                            label: Text('From: ${formatDate(fromDate)}'),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: isSubmitting
+                                ? null
+                                : () async {
+                                    final picked = await showDatePicker(
+                                      context: context,
+                                      initialDate: toDate.isBefore(fromDate)
+                                          ? fromDate
+                                          : toDate,
+                                      firstDate: fromDate,
+                                      lastDate: DateTime.now().add(
+                                        const Duration(days: 365),
+                                      ),
+                                    );
+                                    if (picked != null) {
+                                      setDialogState(() => toDate = picked);
+                                    }
+                                  },
+                            icon: const Icon(Icons.date_range, size: 16),
+                            label: Text('To: ${formatDate(toDate)}'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: isSubmitting
+                      ? null
+                      : () => Navigator.of(dialogContext).pop(),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  onPressed: isSubmitting
+                      ? null
+                      : () async {
+                          final reason = reasonController.text.trim();
+                          if (reason.isEmpty) {
+                            _showMessage('Please enter a reason for leave.', isError: true);
+                            return;
+                          }
+                          setDialogState(() => isSubmitting = true);
+                          final result = await ref
+                              .read(inboxRepositoryProvider)
+                              .applyLeave(
+                                reason: reason,
+                                fromDate: fromDate,
+                                toDate: toDate,
+                              );
+                          if (!mounted) return;
+                          if (result.success) {
+                            if (dialogContext.mounted) {
+                              Navigator.of(dialogContext).pop();
+                            }
+                            final authUser = ref.read(authProvider).user;
+                            final profileId =
+                                authUser?.id ??
+                                authUser?.effectiveProfileId ??
+                                '';
+                            ref.invalidate(pendingLeavesProvider);
+                            if (profileId.isNotEmpty) {
+                              ref.invalidate(
+                                userNotificationsProvider(profileId),
+                              );
+                            }
+                            _showMessage(result.message ??
+                                      'Leave applied successfully.');
+                          } else {
+                            if (dialogContext.mounted) {
+                              setDialogState(() => isSubmitting = false);
+                            }
+                            _showMessage(result.message ??
+                                      'Failed to apply for leave.', isError: true);
+                          }
+                        },
+                  child: isSubmitting
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('Submit'),
+                ),
+              ],
+            );
+          },
+        );
+      },
     );
+    reasonController.dispose();
   }
 
   @override
@@ -178,22 +380,46 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     final List<String> filters = _isAdmin
         ? _adminFilters
         : _isStudent
-            ? _studentFilters
-            : _teacherFilters;
+        ? _studentFilters
+        : _teacherFilters;
 
     final authUser = ref.watch(authProvider).user;
-    final userId = authUser?.id ?? '';
-    final liveLeaves = ref.watch(pendingLeavesProvider).valueOrNull ?? [];
-    final liveNotifications = ref.watch(userNotificationsProvider(userId)).valueOrNull ?? [];
+    final profileId = authUser?.id ?? authUser?.effectiveProfileId ?? '';
+    final liveLeaves = ref.watch(pendingLeavesProvider).value ?? [];
+    final liveNotifications =
+        ref.watch(userNotificationsProvider(profileId)).value ?? [];
 
     final activeLocal = _isAdmin
         ? _adminMessages
         : (!_isStudent ? _teacherMessages : _studentMessages);
-    final combined = [...liveLeaves, ...liveNotifications, ...activeLocal];
+    final approvedLeaveIds = {
+      for (final leave in liveLeaves)
+        if (leave.type == InboxMessageType.leaveApproved) leave.id,
+    };
+    final combined = [
+      ...liveLeaves,
+      ...liveNotifications.where(
+        (notification) =>
+            notification.type != InboxMessageType.leaveApproved ||
+            (notification.leaveId == null
+                ? approvedLeaveIds.isEmpty
+                : !approvedLeaveIds.contains(notification.leaveId)),
+      ),
+      ...activeLocal,
+    ];
     final messages = _getFilteredMessages(combined);
 
     return Scaffold(
       backgroundColor: AppColors.surface,
+      floatingActionButton: _isStudent
+          ? FloatingActionButton.extended(
+              onPressed: _showApplyLeaveDialog,
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+              icon: const Icon(Icons.note_add_outlined),
+              label: const Text('Apply Leave'),
+            )
+          : null,
       body: AppScreenScaffold(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -228,9 +454,11 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                     )
                   : ListView.builder(
                       physics: const BouncingScrollPhysics(),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 6,
+                      padding: EdgeInsets.only(
+                        left: 18,
+                        right: 18,
+                        top: 6,
+                        bottom: _isStudent ? 84 : 6,
                       ),
                       itemCount: messages.length,
                       itemBuilder: (context, index) {

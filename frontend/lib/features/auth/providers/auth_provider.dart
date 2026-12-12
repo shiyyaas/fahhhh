@@ -1,33 +1,26 @@
 import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import '../../../core/network/session_providers.dart';
 
 import '../models/auth_state.dart';
 import '../models/current_user.dart';
-import '../models/user_role.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
-import '../../../core/network/session_provider.dart';
 import '../repositories/auth_repository.dart';
 import '../repositories/network_auth_repository.dart';
 
-part 'auth_provider.g.dart';
+export '../../../core/network/session_providers.dart' show sharedPreferencesProvider;
 
-// Maintain the existing global SharedPreferences provider
-final sharedPreferencesProvider = Provider<SharedPreferences>((ref) {
-  throw UnimplementedError("sharedPreferencesProvider must be overridden in main.dart");
-});
+part 'auth_provider.g.dart';
 
 // Code generated AuthRepository provider
 @riverpod
 AuthRepository authRepository(Ref ref) {
-  return NetworkAuthRepository(
-    apiClient: ref.watch(apiClientProvider),
-    tokenStore: ref.watch(authTokenStoreProvider),
-  );
+  return NetworkAuthRepository(apiClient: ref.watch(apiClientProvider));
 }
 
 // Code generated AuthNotifier provider using Riverpod Generator annotations
@@ -35,25 +28,19 @@ AuthRepository authRepository(Ref ref) {
 class AuthNotifier extends _$AuthNotifier {
   @override
   AuthState build() {
-    ref.listen<bool>(sessionExpiredProvider, (previous, next) {
-      if (next) _dropSession();
-    });
-
     final prefs = ref.watch(sharedPreferencesProvider);
-    final tokenStore = ref.watch(authTokenStoreProvider);
-
-    // A cached profile is not a session: without a token every request fails.
-    if (!tokenStore.hasToken) {
-      prefs.remove('cached_user_profile');
-      return const Unauthenticated();
-    }
-
     final cachedUserJson = prefs.getString('cached_user_profile');
-    if (cachedUserJson != null) {
+    final sessionActive =
+        prefs.getBool('auth_session_active') ??
+        (prefs.getString('auth_token')?.isNotEmpty == true ||
+            prefs.getString('auth_token_fallback')?.isNotEmpty == true);
+    if (sessionActive && cachedUserJson != null) {
       try {
         final Map<String, dynamic> userMap = jsonDecode(cachedUserJson);
-        return Authenticated(CurrentUser.fromJson(userMap));
+        final user = CurrentUser.fromJson(userMap);
+        return Authenticated(user);
       } catch (e) {
+        // Clear corrupt data
         prefs.remove('cached_user_profile');
       }
     }
@@ -66,6 +53,7 @@ class AuthNotifier extends _$AuthNotifier {
       final repository = ref.read(authRepositoryProvider);
       final user = await repository.login(email, password);
 
+      // Cache user session in SharedPreferences
       final prefs = ref.read(sharedPreferencesProvider);
       await prefs.setString('cached_user_profile', jsonEncode(user.toJson()));
 
@@ -76,65 +64,48 @@ class AuthNotifier extends _$AuthNotifier {
   }
 
   Future<void> logout() async {
-    await _clearSession();
+    final apiClient = ref.read(apiClientProvider);
     state = const Unauthenticated();
+    await apiClient.clearSession();
   }
 
-  void _dropSession() {
+  void handleSessionExpired() {
     state = const Unauthenticated();
-    ref.read(sessionExpiredProvider.notifier).state = false;
-    _clearSession();
-  }
-
-  Future<void> _clearSession() async {
-    await ref.read(authTokenStoreProvider).clear();
-    await ref.read(sharedPreferencesProvider).remove('cached_user_profile');
   }
 
   Future<void> updateProfile({
     required String name,
-    required String email,
+    required String? email,
     required String phone,
+    String? currentPassword,
   }) async {
     final currentState = state;
-    if (currentState is! Authenticated) return;
-
-    final user = currentState.user;
-    final profileId = user.profileId;
-    if (profileId == null || profileId.isEmpty) {
-      throw Exception(
-        'This account is not linked to a student or teacher profile, so changes cannot be saved.',
+    if (currentState is Authenticated) {
+      final apiClient = ref.read(apiClientProvider);
+      // Omit an untouched email so a stale local profile cannot overwrite it.
+      final response = await apiClient.put<Map<String, dynamic>>(
+        '/auth/profile',
+        data: {
+          'name': name,
+          'phone': phone,
+          if (email != null) 'email': email,
+          if (email != null && currentPassword != null)
+            'currentPassword': currentPassword,
+        },
       );
-    }
-
-    final apiClient = ref.read(apiClientProvider);
-    final path = user.role == UserRole.student
-        ? ApiEndpoints.student(profileId)
-        : ApiEndpoints.teacher(profileId);
-    final payload = user.role == UserRole.student
-        ? {'studentName': name, 'email': email, 'phoneNo': phone}
-        : {'teacherName': name, 'email': email, 'phoneNo': phone};
-
-    final Response<dynamic> response;
-    try {
-      response = await apiClient.put(path, data: payload);
-    } on DioException catch (e) {
-      throw Exception(_messageFrom(e, 'Unable to save profile changes'));
-    }
-
-    final data = response.data;
-    if (data is! Map || data['success'] != true) {
-      throw Exception(
-        data is Map ? data['message'] ?? 'Unable to save profile changes' : 'Invalid server response',
+      if (!identical(state, currentState)) return;
+      final savedProfile = response.data?['user'] as Map<String, dynamic>;
+      final updatedUser = currentState.user.copyWith(
+        name: savedProfile['name'] as String,
+        email: savedProfile['email'] as String,
+        phone: savedProfile['phone'] as String,
       );
+      await apiClient.cacheProfileIfCurrent(
+        jsonEncode(updatedUser.toJson()),
+        () => identical(state, currentState),
+      );
+      if (identical(state, currentState)) state = Authenticated(updatedUser);
     }
-
-    final updatedUser = user.copyWith(name: name, email: email, phone: phone);
-    await ref
-        .read(sharedPreferencesProvider)
-        .setString('cached_user_profile', jsonEncode(updatedUser.toJson()));
-
-    state = Authenticated(updatedUser);
   }
 
   Future<String?> uploadAvatar(XFile imageFile) async {
@@ -150,10 +121,7 @@ class AuthNotifier extends _$AuthNotifier {
       final bytes = await imageFile.readAsBytes();
 
       final formData = FormData.fromMap({
-        'avatar': MultipartFile.fromBytes(
-          bytes,
-          filename: imageFile.name,
-        ),
+        'avatar': MultipartFile.fromBytes(bytes, filename: imageFile.name),
         'userId': user.id ?? '',
         'email': user.email,
         'role': user.role.name,
@@ -164,12 +132,15 @@ class AuthNotifier extends _$AuthNotifier {
         data: formData,
       );
 
+      if (!identical(state, currentState)) return null;
       final data = response.data;
 
       if (data is! Map || data['success'] != true) {
-        throw Exception(data is Map
-            ? data['message'] ?? 'Avatar upload failed'
-            : 'Invalid server response');
+        throw Exception(
+          data is Map
+              ? data['message'] ?? 'Avatar upload failed'
+              : 'Invalid server response',
+        );
       }
 
       // Support both backend response formats.
@@ -187,30 +158,24 @@ class AuthNotifier extends _$AuthNotifier {
       // Cloudinary already returns an absolute URL.
       final fullAvatarUrl = ApiEndpoints.resolveUrl(avatarUrl);
 
-      final updatedUser = user.copyWith(
-        imageUrl: fullAvatarUrl,
+      final updatedUser = user.copyWith(imageUrl: fullAvatarUrl);
+
+      await apiClient.cacheProfileIfCurrent(
+        jsonEncode(updatedUser.toJson()),
+        () => identical(state, currentState),
       );
-
-      await ref
-          .read(sharedPreferencesProvider)
-          .setString('cached_user_profile', jsonEncode(updatedUser.toJson()));
-
-      state = Authenticated(updatedUser);
+      if (identical(state, currentState)) state = Authenticated(updatedUser);
 
       return fullAvatarUrl;
-    } on DioException catch (e) {
-      throw Exception('Profile photo upload failed: ${_messageFrom(e, 'server error')}');
-    } catch (e) {
-      throw Exception('Profile photo upload failed: ${e.toString().replaceAll('Exception: ', '')}');
+    } on DioException catch (error) {
+      final data = error.response?.data;
+      throw Exception(data is Map && data['message'] != null
+          ? data['message'].toString()
+          : 'Profile photo upload failed.');
+    } catch (error) {
+      final message = error.toString().replaceFirst('Exception: ', '');
+      throw Exception('Profile photo upload failed: $message');
     }
-  }
-
-  String _messageFrom(DioException error, String fallback) {
-    final data = error.response?.data;
-    if (data is Map && data['message'] != null) {
-      return data['message'].toString();
-    }
-    return fallback;
   }
 }
 

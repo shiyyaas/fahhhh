@@ -1,6 +1,9 @@
 const express = require("express");
 const { verifyToken, authorizeRoles } = require("../middleware/authMiddleware");
-const { requireHodLeaveDepartment } = require("../middleware/ownership");
+const {
+    requireHodLeaveDepartment,
+    requireClassTeacherOrHodLeaveScope
+} = require("../middleware/ownership");
 
 const router = express.Router();
 
@@ -19,8 +22,8 @@ router.get("/", verifyToken, authorizeRoles("HOD", "STUDENT", "TEACHER"), getLea
 router.put(
     "/:id/recommend",
     verifyToken,
-    authorizeRoles("HOD"),
-    requireHodLeaveDepartment,
+    authorizeRoles("TEACHER", "HOD"),
+    requireClassTeacherOrHodLeaveScope,
     recommendLeave
 );
 

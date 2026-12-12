@@ -52,6 +52,18 @@ const leaveSchema = new mongoose.Schema({
     approvedBy: {
         type: mongoose.Schema.Types.ObjectId,
         default: null
+    },
+
+    recommendationNotificationSent: {
+        type: Boolean
+    },
+
+    approvalNotificationSent: {
+        type: Boolean
+    },
+
+    rejectionNotificationSent: {
+        type: Boolean
     }
 
 }, {

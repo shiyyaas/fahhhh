@@ -55,7 +55,8 @@ class ArchivedBatchesScreen extends ConsumerStatefulWidget {
   const ArchivedBatchesScreen({super.key});
 
   @override
-  ConsumerState<ArchivedBatchesScreen> createState() => _ArchivedBatchesScreenState();
+  ConsumerState<ArchivedBatchesScreen> createState() =>
+      _ArchivedBatchesScreenState();
 }
 
 class _ArchivedBatchesScreenState extends ConsumerState<ArchivedBatchesScreen> {
@@ -99,32 +100,31 @@ class _ArchivedBatchesScreenState extends ConsumerState<ArchivedBatchesScreen> {
     return Scaffold(
       body: AppScreenScaffold(
         child: Column(
-            children: [
-              const SizedBox(height: 18),
-              AppBackHeader(
-                title: 'Archived batches',
-                subtitle: 'View previous batches Attendance & Reports',
-                onBack: () => context.pop(),
+          children: [
+            const SizedBox(height: 18),
+            AppBackHeader(
+              title: 'Archived batches',
+              subtitle: 'View previous batches Attendance & Reports',
+              onBack: () => context.pop(),
+            ),
+            const SizedBox(height: 18),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 26),
+              child: AppSearchBar(
+                controller: _searchController,
+                onChanged: (value) => setState(() => _query = value),
               ),
-              const SizedBox(height: 18),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 26),
-                child: AppSearchBar(
-                  controller: _searchController,
-                  onChanged: (value) => setState(() => _query = value),
-                ),
+            ),
+            const SizedBox(height: 17),
+            Expanded(
+              child: ListView.builder(
+                padding: const EdgeInsets.only(bottom: 32),
+                itemCount: batches.length,
+                itemBuilder: (context, index) =>
+                    _ArchivedBatchTile(batch: batches[index]),
               ),
-              const SizedBox(height: 17),
-              Expanded(
-                child: ListView.builder(
-                  padding: const EdgeInsets.only(bottom: 32),
-                  itemCount: batches.length,
-                  itemBuilder: (context, index) => _ArchivedBatchTile(
-                    batch: batches[index],
-                  ),
-                ),
-              ),
-            ],
+            ),
+          ],
         ),
       ),
     );
@@ -141,7 +141,9 @@ class _ArchivedBatchTile extends StatelessWidget {
     return GestureDetector(
       onTap: () {
         if (!context.mounted) return;
-        context.push('/archived-batch-semesters/${Uri.encodeComponent(batch.name)}');
+        context.push(
+          '/archived-batch-semesters/${Uri.encodeComponent(batch.name)}',
+        );
       },
       child: Container(
         height: 72,

@@ -9,6 +9,7 @@ import '../../../core/widgets/app_back_header.dart';
 import '../../home/widgets/status_badge.dart';
 import '../../timetable/models/timetable_slot.dart';
 import '../../timetable/providers/timetable_provider.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../../department/models/department_student.dart';
 import '../../department/providers/department_provider.dart';
 import '../providers/attendance_provider.dart';
@@ -143,6 +144,19 @@ class _AttendanceTakingScreenState extends ConsumerState<AttendanceTakingScreen>
     );
   }
 
+  ({String subjectId, String batchId, String date}) _attendanceScope(
+    TimetableSlot slot,
+    List<DepartmentStudent> students,
+    DateTime date,
+  ) => (
+    subjectId: slot.subjectId ?? '',
+    batchId:
+        slot.batchId ??
+        (students.isEmpty ? null : students.first.batchId) ??
+        '',
+    date: _isoDate(date).split('T').first,
+  );
+
   Future<void> _saveAttendance(
     TimetableSlot slot,
     List<DepartmentStudent> students,
@@ -150,6 +164,8 @@ class _AttendanceTakingScreenState extends ConsumerState<AttendanceTakingScreen>
   ) async {
     final records = <Map<String, dynamic>>[];
     var incomplete = 0;
+    final user = ref.read(authProvider).user;
+    final teacherId = slot.teacherId ?? user?.teacherId ?? user?.profileId;
 
     for (final student in students) {
       final status = _attendanceStates[student.rollNumber];
@@ -157,7 +173,6 @@ class _AttendanceTakingScreenState extends ConsumerState<AttendanceTakingScreen>
 
       final studentId = student.id;
       final subjectId = slot.subjectId;
-      final teacherId = slot.teacherId;
       final batchId = slot.batchId ?? student.batchId;
 
       if (studentId == null ||
@@ -211,9 +226,9 @@ class _AttendanceTakingScreenState extends ConsumerState<AttendanceTakingScreen>
     if (!mounted) return;
     setState(() => _isSaving = false);
 
-    ref.invalidate(subjectAttendanceProvider(slot.subjectId ?? ''));
+    ref.invalidate(subjectAttendanceProvider(_attendanceScope(slot, students, date)));
 
-    if (result.hasFailures) {
+    if (result.hasFailures || result.saved == 0) {
       _showMessage(
         '${result.saved} of ${result.total} records saved. ${result.firstError ?? ''}'.trim(),
         isError: true,
@@ -278,7 +293,8 @@ class _AttendanceTakingScreenState extends ConsumerState<AttendanceTakingScreen>
       );
     }
 
-    final studentsAsync = ref.watch(departmentStudentsProvider(slot.classId));
+    final rosterId = slot.batchId ?? slot.classId;
+    final studentsAsync = ref.watch(departmentStudentsProvider(rosterId));
     final students = studentsAsync.valueOrNull ?? const <DepartmentStudent>[];
 
     // Date calculations to determine past vs today vs future behavior
@@ -289,9 +305,14 @@ class _AttendanceTakingScreenState extends ConsumerState<AttendanceTakingScreen>
     }
     _lastSelectedDate = selectedDate;
 
-    final recordedAsync = ref.watch(subjectAttendanceProvider(slot.subjectId ?? ''));
+    final recordedProvider = subjectAttendanceProvider(
+      _attendanceScope(slot, students, selectedDate),
+    );
+    final recordedAsync = ref.watch(recordedProvider);
     final recorded = recordedAsync.valueOrNull ?? const <Map<String, dynamic>>[];
-    _initializeStates(slot, students, recorded, selectedDate);
+    if (recordedAsync.hasValue) {
+      _initializeStates(slot, students, recorded, selectedDate);
+    }
     final now = DateTime.now();
     final todayZero = DateTime(now.year, now.month, now.day);
     final selectedZero = DateTime(selectedDate.year, selectedDate.month, selectedDate.day);
@@ -426,8 +447,15 @@ class _AttendanceTakingScreenState extends ConsumerState<AttendanceTakingScreen>
 
                         // Student list view
                         Expanded(
-                          child: studentsAsync.isLoading
+                          child: studentsAsync.isLoading || (recordedAsync.isLoading && !recordedAsync.hasValue)
                               ? const Center(child: CircularProgressIndicator())
+                              : recordedAsync.hasError
+                                  ? Center(
+                                      child: TextButton(
+                                        onPressed: () => ref.invalidate(recordedProvider),
+                                        child: const Text('Unable to load attendance. Retry'),
+                                      ),
+                                    )
                               : studentsAsync.hasError
                                   ? Center(
                                       child: Padding(
@@ -511,7 +539,7 @@ class _AttendanceTakingScreenState extends ConsumerState<AttendanceTakingScreen>
                         child: Padding(
                           padding: const EdgeInsets.all(24.0),
                           child: GestureDetector(
-                            onTap: _isSaving
+                            onTap: _isSaving || recordedAsync.isLoading || recordedAsync.hasError
                                 ? null
                                 : () => _saveAttendance(slot!, students, selectedDate),
                             child: Container(

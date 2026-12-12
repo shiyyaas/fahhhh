@@ -1,23 +1,19 @@
-const Notification =
-require("../models/Notification");
+const Notification = require("../models/Notification");
 const User = require("../models/User");
 const Student = require("../models/Student");
 const Teacher = require("../models/Teacher");
 const Department = require("../models/Department");
+const { paginateQuery } = require("../utils/pagination");
 
 // Create Notification
-
-exports.createNotification =
-async (req, res) => {
-
+exports.createNotification = async (req, res) => {
     try {
-
         const {
             recipientId,
             recipientRole,
             title,
             message
-        } = req.body;
+        } = req.body ?? {};
         if (!["STUDENT", "TEACHER"].includes(recipientRole)) {
             return res.status(400).json({
                 success: false,
@@ -44,79 +40,75 @@ async (req, res) => {
                 message: "Forbidden"
             });
         }
-        const notification =
-            await Notification.create(
-                { recipientId, recipientRole, title, message }
-            );
+        const notification = await Notification.create(
+            { recipientId, recipientRole, title, message }
+        );
 
-        res.status(201).json({
+        return res.status(201).json({
             success: true,
             notification
         });
-
     } catch (error) {
-
-        res.status(500).json({
+        return res.status(500).json({
             success: false,
             message: "Unable to create notification"
         });
-
     }
-
 };
 
 // Get User Notifications
-
-exports.getNotifications =
-async (req, res) => {
-
+exports.getNotifications = async (req, res) => {
     try {
+        const recipientIds =
+            Array.isArray(req.notificationRecipientIds) &&
+            req.notificationRecipientIds.length > 0
+                ? req.notificationRecipientIds
+                : [req.params.userId];
 
-        const notifications =
-            await Notification.find({
-                recipientId:
-                    req.params.userId
-            })
-            .sort({
-                createdAt: -1
-            });
+        const filter = {
+            recipientId: {
+                $in: recipientIds
+            }
+        };
 
-        res.status(200).json({
+        const { items: notifications, pagination } = await paginateQuery(
+            Notification,
+            filter,
+            (query) => query.sort({ createdAt: -1 }),
+            req.query
+        );
+
+        return res.status(200).json({
             success: true,
+            page: pagination.page,
+            limit: pagination.limit,
+            total: pagination.total,
+            totalPages: pagination.totalPages,
             notifications
         });
-
     } catch (error) {
-
-        res.status(500).json({
+        return res.status(500).json({
             success: false,
             message: "Unable to retrieve notifications"
         });
-
     }
-
 };
 
 // Mark Read
-
-exports.markAsRead =
-async (req, res) => {
-
+exports.markAsRead = async (req, res) => {
     try {
-
-        const notification =
-            await Notification.findOneAndUpdate(
-                {
-                    _id: req.params.id,
-                    recipientId: { $in: req.notificationRecipientIds }
-                },
-                {
-                    isRead: true
-                },
-                {
-                    new: true
-                }
-            );
+        const notification = await Notification.findOneAndUpdate(
+            {
+                _id: req.params.id,
+                recipientId: { $in: req.notificationRecipientIds }
+            },
+            {
+                isRead: true
+            },
+            {
+                new: true
+            }
+        );
 
         if (!notification) {
             return res.status(404).json({
@@ -124,18 +116,14 @@ async (req, res) => {
                 message: "Notification not found"
             });
         }
-        res.status(200).json({
+        return res.status(200).json({
             success: true,
             notification
         });
-
     } catch (error) {
-
-        res.status(500).json({
+        return res.status(500).json({
             success: false,
             message: "Unable to update notification"
         });
-
     }
-
 };

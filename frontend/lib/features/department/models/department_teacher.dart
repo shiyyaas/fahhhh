@@ -1,4 +1,3 @@
-
 /// A teacher entry shown in the Department - Teachers list.
 class DepartmentTeacher {
   final String? id;
@@ -44,9 +43,7 @@ class DepartmentTeacher {
     // Backward compatibility with the old subject field.
     final oldSubject = json['subject'];
 
-    if (subjectsList.isEmpty &&
-        oldSubject is String &&
-        oldSubject.isNotEmpty) {
+    if (subjectsList.isEmpty && oldSubject is String && oldSubject.isNotEmpty) {
       subjectsList.add(oldSubject);
     }
 
@@ -56,16 +53,13 @@ class DepartmentTeacher {
 
     return DepartmentTeacher(
       id: json['_id']?.toString() ?? json['id']?.toString(),
-      name: json['teacherName']?.toString() ??
-          json['name']?.toString() ??
-          '',
+      name: json['teacherName']?.toString() ?? json['name']?.toString() ?? '',
       subject: subjectText,
       subjects: subjectsList,
       employeeId: json['employeeId']?.toString(),
       email: json['email']?.toString(),
       phoneNo: json['phoneNo']?.toString(),
-      imageUrl: json['imageUrl']?.toString() ??
-          json['avatar']?.toString(),
+      imageUrl: json['imageUrl']?.toString() ?? json['avatar']?.toString(),
     );
   }
 
@@ -82,7 +76,6 @@ class DepartmentTeacher {
     };
   }
 }
-
 
 // Fallback mock teachers commented out - backend data is used instead.
 // const List<DepartmentTeacher> mockDepartmentTeachers = [

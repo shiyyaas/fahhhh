@@ -1,3 +1,4 @@
+import 'package:fahhhh/features/department/widgets/roster_error_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -35,52 +36,61 @@ class MyClass extends ConsumerStatefulWidget {
 class _MyClassState extends ConsumerState<MyClass> {
   int _selectedTab = 0;
 
-
-
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider).user;
-    final classId = user?.assignedClassId ?? user?.className ?? 'S2 BCA';
-
-    final students = _buildStudents(classId);
+    final classId =
+        user?.assignedClassId ??
+        user?.assignedClassName ??
+        user?.className ??
+        '';
+    final className = user?.assignedClassName ?? user?.className ?? classId;
+    final studentsAsync = classId.trim().isEmpty
+        ? const AsyncData<List<DepartmentStudent>>([])
+        : ref.watch(departmentStudentsProvider(classId));
     final subjects = _buildSubjects(classId);
 
     return Scaffold(
       body: AppScreenScaffold(
         child: Column(
-            children: [
-              const SizedBox(height: 8),
-              _MyClassHeader(
-                classId: classId,
-                selectedSegmentIndex: _selectedTab,
-              ),
-              const SizedBox(height: 14),
-              SegmentedToggle(
-                labels: const ['Students', 'Subjects'],
-                selectedIndex: _selectedTab,
-                onChanged: (index) => setState(() => _selectedTab = index),
-              ),
-              const SizedBox(height: 14),
-              Expanded(
-                child: _selectedTab == 0
-                    ? _StudentsTab(
+          children: [
+            const SizedBox(height: 8),
+            _MyClassHeader(
+              classId: className,
+              selectedSegmentIndex: _selectedTab,
+            ),
+            const SizedBox(height: 14),
+            SegmentedToggle(
+              labels: const ['Students', 'Subjects'],
+              selectedIndex: _selectedTab,
+              onChanged: (index) => setState(() => _selectedTab = index),
+            ),
+            const SizedBox(height: 14),
+            Expanded(
+              child: _selectedTab == 0
+                  ? studentsAsync.when(
+                      loading: () =>
+                          const Center(child: CircularProgressIndicator()),
+                      error: (_, _) => RosterErrorView(
+                        message: 'Unable to load class roster.',
+                        onRetry: () => ref.invalidate(departmentStudentsProvider(classId)),
+                      ),
+                      data: (students) => _StudentsTab(
                         students: students,
                         classId: classId,
-                      )
-                    : _SubjectsTab(
-                        subjects: subjects,
-                        classId: classId,
+                        className: className,
                       ),
-              ),
-            ],
+                    )
+                  : _SubjectsTab(
+                      subjects: subjects,
+                      classId: classId,
+                      className: className,
+                    ),
+            ),
+          ],
         ),
       ),
     );
-  }
-
-  List<DepartmentStudent> _buildStudents(String classId) {
-    final studentsAsync = ref.watch(departmentStudentsProvider(classId));
-    return studentsAsync.valueOrNull ?? [];
   }
 
   List<DepartmentSubject> _buildSubjects(String classId) {
@@ -93,10 +103,7 @@ class _MyClassHeader extends StatelessWidget {
   final String classId;
   final int selectedSegmentIndex;
 
-  const _MyClassHeader({
-    required this.classId,
-    this.selectedSegmentIndex = 0,
-  });
+  const _MyClassHeader({required this.classId, this.selectedSegmentIndex = 0});
 
   @override
   Widget build(BuildContext context) {
@@ -144,7 +151,12 @@ class _MyClassHeader extends StatelessWidget {
 class _StudentsTab extends StatefulWidget {
   final List<DepartmentStudent> students;
   final String classId;
-  const _StudentsTab({required this.students, required this.classId});
+  final String className;
+  const _StudentsTab({
+    required this.students,
+    required this.classId,
+    required this.className,
+  });
 
   @override
   State<_StudentsTab> createState() => _StudentsTabState();
@@ -165,10 +177,12 @@ class _StudentsTabState extends State<_StudentsTab> {
   Widget build(BuildContext context) {
     final query = _query.trim().toLowerCase();
     final students = widget.students
-        .where((s) =>
-            query.isEmpty ||
-            s.name.toLowerCase().contains(query) ||
-            s.rollNumber.toLowerCase().contains(query))
+        .where(
+          (s) =>
+              query.isEmpty ||
+              s.name.toLowerCase().contains(query) ||
+              s.rollNumber.toLowerCase().contains(query),
+        )
         .toList();
 
     switch (_sortOption) {
@@ -215,25 +229,33 @@ class _StudentsTabState extends State<_StudentsTab> {
         ),
         const SizedBox(height: 6),
         Expanded(
-          child: ListView.builder(
-            padding: const EdgeInsets.only(bottom: 110),
-            itemCount: students.length,
-            itemBuilder: (context, index) {
-              final student = students[index];
-              return StudentListTile(
-                student: student,
-                onTap: () {
-                  if (!context.mounted) return;
-                  context.push(
-                    '/student-profile/${Uri.encodeComponent(widget.classId)}/'
-                    '${Uri.encodeComponent(student.rollNumber)}/'
-                    '${Uri.encodeComponent(student.name)}'
-                    '?avatar=${Uri.encodeComponent(student.avatar ?? '')}',
-                  );
-                },
-              );
-            },
-          ),
+          child: students.isEmpty
+              ? Center(
+                  child: Text(
+                    query.isNotEmpty
+                        ? 'No students match your search.'
+                        : 'No students found for this class.',
+                  ),
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.only(bottom: 110),
+                  itemCount: students.length,
+                  itemBuilder: (context, index) {
+                    final student = students[index];
+                    return StudentListTile(
+                      student: student,
+                      onTap: () {
+                        if (!context.mounted) return;
+                        context.push(
+                          '/student-profile/${Uri.encodeComponent(widget.className)}/'
+                          '${Uri.encodeComponent(student.rollNumber)}/'
+                          '${Uri.encodeComponent(student.name)}'
+                          '?avatar=${Uri.encodeComponent(student.avatar ?? '')}',
+                        );
+                      },
+                    );
+                  },
+                ),
         ),
       ],
     );
@@ -243,7 +265,13 @@ class _StudentsTabState extends State<_StudentsTab> {
 class _SubjectsTab extends StatefulWidget {
   final List<DepartmentSubject> subjects;
   final String classId;
-  const _SubjectsTab({required this.subjects, required this.classId});
+  final String className;
+
+  const _SubjectsTab({
+    required this.subjects,
+    required this.classId,
+    required this.className,
+  });
 
   @override
   State<_SubjectsTab> createState() => _SubjectsTabState();
@@ -264,17 +292,23 @@ class _SubjectsTabState extends State<_SubjectsTab> {
   Widget build(BuildContext context) {
     final query = _query.trim().toLowerCase();
     final subjects = widget.subjects
-        .where((s) =>
-            query.isEmpty ||
-            s.name.toLowerCase().contains(query) ||
-            s.teacher.toLowerCase().contains(query))
+        .where(
+          (s) =>
+              query.isEmpty ||
+              s.name.toLowerCase().contains(query) ||
+              s.teacher.toLowerCase().contains(query),
+        )
         .toList();
 
     switch (_sortOption) {
       case 'Highest':
-        subjects.sort((a, b) => b.attendancePercent.compareTo(a.attendancePercent));
+        subjects.sort(
+          (a, b) => b.attendancePercent.compareTo(a.attendancePercent),
+        );
       case 'Lowest':
-        subjects.sort((a, b) => a.attendancePercent.compareTo(b.attendancePercent));
+        subjects.sort(
+          (a, b) => a.attendancePercent.compareTo(b.attendancePercent),
+        );
       default: // 'Roll No'
         subjects.sort((a, b) => a.rollNumber.compareTo(b.rollNumber));
     }
@@ -354,7 +388,10 @@ class _SubjectsTabState extends State<_SubjectsTab> {
                 onTap: () {
                   if (!context.mounted) return;
                   context.push(
-                    '/subject-details/${Uri.encodeComponent(subject.name)}/${Uri.encodeComponent(widget.classId)}',
+                    '/subject-details/${Uri.encodeComponent(subject.name)}/'
+                    '${Uri.encodeComponent(widget.className)}'
+                    '?batchId=${Uri.encodeComponent(widget.classId)}'
+                    '&id=${Uri.encodeComponent(subject.id ?? "")}',
                   );
                 },
               );

@@ -7,15 +7,18 @@ class CurrentUser {
   /// Endpoints under `/api/students/:id` and `/api/teachers/:id` expect
   /// [profileId] instead.
   final String? id;
-
-  /// The Student or Teacher document id, used by profile-scoped endpoints
-  /// (`/api/students/:id`, `/api/teachers/:id`, `/api/attendance/student/:id`,
-  /// `/api/timetable/teacher/:id`).
+  /// The linked Student or Teacher document ID returned at sign-in.
   final String? profileId;
 
-  /// The student's batch (`Batch` document id), when known.
-  final String? batchId;
+  /// Student document ID for student profile and attendance endpoints.
+  final String? studentId;
 
+  /// Teacher document ID for teacher profile and timetable endpoints.
+  final String? teacherId;
+
+  /// The student's Batch document ID for class roster and timetable lookups.
+  final String? batchId;
+  final String? employeeId;
   final String email;
   final String name;
   final UserRole role;
@@ -23,6 +26,7 @@ class CurrentUser {
   // Overlapping Boolean Flags for Teachers:
   final bool isClassTeacher;
   final String? assignedClassId;
+  final String? assignedClassName;
   final bool isHOD;
   final String? departmentId;
 
@@ -38,12 +42,16 @@ class CurrentUser {
   const CurrentUser({
     this.id,
     this.profileId,
+    this.studentId,
+    this.teacherId,
     this.batchId,
+    this.employeeId,
     required this.email,
     required this.name,
     required this.role,
     this.isClassTeacher = false,
     this.assignedClassId,
+    this.assignedClassName,
     this.isHOD = false,
     this.departmentId,
     this.phone = "",
@@ -55,15 +63,31 @@ class CurrentUser {
     this.activeSubjects,
   });
 
+  /// Returns the role-linked profile ID (Student._id or Teacher._id) when
+  /// available, falling back to User._id for HOD accounts.
+  String? get effectiveProfileId {
+    if (role == UserRole.student) {
+      return studentId ?? profileId;
+    }
+    if (role == UserRole.teacher) {
+      return teacherId ?? profileId ?? (isHOD ? id : null);
+    }
+    return profileId ?? id;
+  }
+
   CurrentUser copyWith({
     String? id,
     String? profileId,
+    String? studentId,
+    String? teacherId,
     String? batchId,
+    String? employeeId,
     String? email,
     String? name,
     UserRole? role,
     bool? isClassTeacher,
     String? assignedClassId,
+    String? assignedClassName,
     bool? isHOD,
     String? departmentId,
     String? phone,
@@ -77,12 +101,16 @@ class CurrentUser {
     return CurrentUser(
       id: id ?? this.id,
       profileId: profileId ?? this.profileId,
+      studentId: studentId ?? this.studentId,
+      teacherId: teacherId ?? this.teacherId,
       batchId: batchId ?? this.batchId,
+      employeeId: employeeId ?? this.employeeId,
       email: email ?? this.email,
       name: name ?? this.name,
       role: role ?? this.role,
       isClassTeacher: isClassTeacher ?? this.isClassTeacher,
       assignedClassId: assignedClassId ?? this.assignedClassId,
+      assignedClassName: assignedClassName ?? this.assignedClassName,
       isHOD: isHOD ?? this.isHOD,
       departmentId: departmentId ?? this.departmentId,
       phone: phone ?? this.phone,
@@ -99,12 +127,16 @@ class CurrentUser {
     return {
       'id': id,
       'profileId': profileId,
+      'studentId': studentId,
+      'teacherId': teacherId,
       'batchId': batchId,
+      'employeeId': employeeId,
       'email': email,
       'name': name,
       'role': role.name,
       'isClassTeacher': isClassTeacher,
       'assignedClassId': assignedClassId,
+      'assignedClassName': assignedClassName,
       'isHOD': isHOD,
       'departmentId': departmentId,
       'phone': phone,
@@ -121,12 +153,16 @@ class CurrentUser {
     return CurrentUser(
       id: json['id'] as String? ?? json['_id'] as String?,
       profileId: json['profileId'] as String?,
+      studentId: json['studentId'] as String?,
+      teacherId: json['teacherId'] as String?,
       batchId: json['batchId'] as String?,
+      employeeId: json['employeeId'] as String?,
       email: json['email'] as String,
       name: json['name'] as String,
       role: UserRole.values.byName(json['role'] as String),
       isClassTeacher: json['isClassTeacher'] as bool? ?? false,
       assignedClassId: json['assignedClassId'] as String?,
+      assignedClassName: json['assignedClassName'] as String?,
       isHOD: json['isHOD'] as bool? ?? false,
       departmentId: json['departmentId'] as String?,
       phone: json['phone'] as String? ?? "",
@@ -135,7 +171,9 @@ class CurrentUser {
       semester: json['semester'] as String?,
       className: json['className'] as String?,
       designation: json['designation'] as String?,
-      activeSubjects: (json['activeSubjects'] as List<dynamic>?)?.map((e) => e as String).toList(),
+      activeSubjects: (json['activeSubjects'] as List<dynamic>?)
+          ?.map((e) => e as String)
+          .toList(),
     );
   }
 }

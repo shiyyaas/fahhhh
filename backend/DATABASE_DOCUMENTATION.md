@@ -83,11 +83,18 @@ email, then uses subject and department/batch data.
 There is no HOD User reference. Teacher and Subject may refer to Department;
 Batch stores the department name as a string, not an ObjectId reference.
 
+To normalize legacy Student identifiers, run
+`node scripts/normalizeStudentIdentifiers.js` from the backend directory.
+This checks for duplicate normalized identifiers and reports how many records
+would change. Pause writes and rerun with `--apply` to lowercase and trim
+Student emails and trim registration numbers. Resolve any reported collisions
+before applying the migration.
+
 ### Batch (`batches`)
 
 | Field | Type | Required | Default / constraints |
 |---|---|---:|---|
-| `batchName` | String | Yes | Unique, trimmed |
+| `batchName` | String | Yes | Trimmed, unique within `department` |
 | `program` | String | No | `"BCA"`, trimmed |
 | `department` | String | Yes | Trimmed; no `ref` |
 | `admissionYear` | Number | No | `2024` |
@@ -95,9 +102,15 @@ Batch stores the department name as a string, not an ObjectId reference.
 | `startYear` | Number | Yes | — |
 | `endYear` | Number | Yes | — |
 | `isActive` | Boolean | No | `true` |
+| `classTeacher` | ObjectId | No | `null`, ref `Teacher` |
 
-Student, Attendance, and Timetable reference Batch. No relationship to Teacher
-is declared.
+Student, Attendance, and Timetable reference Batch. The optional
+`classTeacher` ObjectId references Teacher and defaults to `null`. A partial
+unique index allows each teacher to lead at most one active batch. Archived
+batches retain their historical assignment. Before upgrading an existing
+database, group active batches by non-null `classTeacher` and resolve any
+duplicates by retaining the intended assignment. Startup requires the unique
+index and fails if conflicting active assignments still exist.
 
 ### Subject (`subjects`)
 

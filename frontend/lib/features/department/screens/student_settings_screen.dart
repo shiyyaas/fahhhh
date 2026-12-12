@@ -1,3 +1,5 @@
+import '../../auth/providers/auth_provider.dart';
+import '../widgets/roster_error_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -18,7 +20,8 @@ class StudentSettingsScreen extends ConsumerStatefulWidget {
   const StudentSettingsScreen({super.key});
 
   @override
-  ConsumerState<StudentSettingsScreen> createState() => _StudentSettingsScreenState();
+  ConsumerState<StudentSettingsScreen> createState() =>
+      _StudentSettingsScreenState();
 }
 
 class _StudentSettingsScreenState extends ConsumerState<StudentSettingsScreen> {
@@ -43,7 +46,50 @@ class _StudentSettingsScreenState extends ConsumerState<StudentSettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final studentsAsync = ref.watch(departmentStudentsProvider(null));
+    final user = ref.watch(authProvider).user;
+    final canManage = user?.isHOD ?? false;
+    final assignedBatch = user?.assignedClassId;
+    final rosterProvider = departmentStudentsProvider(canManage ? null : assignedBatch);
+    final studentsAsync = !canManage && (assignedBatch == null || assignedBatch.isEmpty)
+        ? null
+        : ref.watch(rosterProvider);
+    final backHeader = AppBackHeader(
+      title: 'Student Settings',
+      subtitle: canManage ? 'Manage student details here' : 'View your class roster',
+      onBack: () => context.pop(),
+    );
+    if (studentsAsync == null) {
+      return Scaffold(
+        body: AppScreenScaffold(
+          child: Column(children: [
+            const SizedBox(height: 18),
+            backHeader,
+            const Expanded(child: Center(child: Text('No class is assigned to your account.'))),
+          ]),
+        ),
+      );
+    }
+    final loading = studentsAsync.isLoading && !studentsAsync.hasValue;
+    if (!studentsAsync.hasValue && (loading || studentsAsync.hasError)) {
+      return Scaffold(
+        body: AppScreenScaffold(
+          child: Column(
+            children: [
+              const SizedBox(height: 18),
+              backHeader,
+              Expanded(
+                child: loading
+                    ? const Center(child: CircularProgressIndicator())
+                    : RosterErrorView(
+                        message: 'Unable to load students.',
+                        onRetry: () => ref.invalidate(rosterProvider),
+                      ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     final allStudents = studentsAsync.valueOrNull ?? [];
 
     final query = _query.trim().toLowerCase();
@@ -70,11 +116,7 @@ class _StudentSettingsScreenState extends ConsumerState<StudentSettingsScreen> {
         child: Column(
           children: [
             const SizedBox(height: 18),
-            AppBackHeader(
-              title: 'Student Settings',
-              subtitle: 'Manage student details here',
-              onBack: () => context.pop(),
-            ),
+            backHeader,
             const SizedBox(height: 16),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -94,6 +136,7 @@ class _StudentSettingsScreenState extends ConsumerState<StudentSettingsScreen> {
                 ],
               ),
             ),
+            if (canManage) ...[
             const SizedBox(height: 14),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 22),
@@ -178,6 +221,7 @@ class _StudentSettingsScreenState extends ConsumerState<StudentSettingsScreen> {
               ),
             ),
             const SizedBox(height: 6),
+            ],
             Expanded(
               child: ListView.builder(
                 padding: const EdgeInsets.only(bottom: 32),
@@ -188,16 +232,18 @@ class _StudentSettingsScreenState extends ConsumerState<StudentSettingsScreen> {
                   return StudentListTile(
                     student: student,
                     isSelected: isSelected,
-                    onLongPress: () => _toggleSelection(index),
-                    onTap: () {
-                      if (_selectedIndices.isNotEmpty) {
-                        _toggleSelection(index);
-                      } else {
-                        context.push(
-                          '/student-details/${Uri.encodeComponent(student.rollNumber)}/${Uri.encodeComponent(student.name)}',
-                        );
-                      }
-                    },
+                    onLongPress: canManage ? () => _toggleSelection(index) : null,
+                    onTap: canManage
+                        ? () {
+                          if (_selectedIndices.isNotEmpty) {
+                            _toggleSelection(index);
+                          } else {
+                            context.push(
+                              '/student-details/${Uri.encodeComponent(student.rollNumber)}/${Uri.encodeComponent(student.name)}',
+                            );
+                          }
+                          }
+                        : null,
                   );
                 },
               ),

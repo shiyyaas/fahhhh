@@ -5,6 +5,12 @@ class ApiEndpoints {
   static String get baseUrl => '$serverBaseUrl/api';
 
   static String get serverBaseUrl {
+    const configuredUrl = String.fromEnvironment('API_BASE_URL');
+    if (configuredUrl.isNotEmpty) {
+      return configuredUrl
+          .replaceFirst(RegExp(r'/+$'), '')
+          .replaceFirst(RegExp(r'/api$'), '');
+    }
     if (kIsWeb) return 'http://localhost:5000';
     try {
       if (Platform.isAndroid) return 'http://10.0.2.2:5000';
@@ -37,6 +43,8 @@ class ApiEndpoints {
   static const String batches = '/batches';
   static String promoteBatch(String id) => '/batches/$id/promote';
 
+  static String batchStudents(String id) => '/batches/$id/students';
+
   // Teachers
   static const String teachers = '/teachers';
   static String teacher(String id) => '/teachers/$id';
@@ -54,13 +62,13 @@ class ApiEndpoints {
   static String department(String id) => '/departments/$id';
 
   // Timetable
-     
+
   static const String timetable = '/timetable';
-  static String batchTimetable(String id) =>'/timetable/batch/$id';
-  static String teacherTimetable(String id) =>'/timetable/teacher/$id';
+  static String batchTimetable(String id) => '/timetable/batch/$id';
+  static String teacherTimetable(String id) => '/timetable/teacher/$id';
   static String createTimetable = '/timetable';
-  static String updateTimetable(String id) =>'/timetable/$id';
-  static String deleteTimetable(String id) =>'/timetable/$id';
+  static String updateTimetable(String id) => '/timetable/$id';
+  static String deleteTimetable(String id) => '/timetable/$id';
 
   // Attendance
   static const String markAttendance = '/attendance/mark';
@@ -77,7 +85,8 @@ class ApiEndpoints {
   static String subjectReportPdf(String id) => '/reports/subject/$id/pdf';
   static String studentReportPdf(String id) => '/reports/student/$id/pdf';
   static String batchMonthlyPdf(String id) => '/reports/batch/$id/monthly-pdf';
-  static String batchMonthlyPreview(String id) => '/reports/batch/$id/monthly-preview';
+  static String batchMonthlyPreview(String id) =>
+      '/reports/batch/$id/monthly-preview';
 
   // Leaves
   static const String leaves = '/leaves';

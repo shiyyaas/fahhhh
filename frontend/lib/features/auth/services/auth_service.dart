@@ -24,10 +24,7 @@ class AuthService {
 
     return {
       "token": "mock_token_abc123",
-      "user": {
-        "email": email,
-        "role": roleString,
-      },
+      "user": {"email": email, "role": roleString},
     };
   }
 

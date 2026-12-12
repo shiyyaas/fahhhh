@@ -21,7 +21,8 @@ class TeacherDetailsSettingsScreen extends StatefulWidget {
       _TeacherDetailsSettingsScreenState();
 }
 
-class _TeacherDetailsSettingsScreenState extends State<TeacherDetailsSettingsScreen> {
+class _TeacherDetailsSettingsScreenState
+    extends State<TeacherDetailsSettingsScreen> {
   late final TextEditingController _nameController;
   late final TextEditingController _emailController;
   late final TextEditingController _phoneController;

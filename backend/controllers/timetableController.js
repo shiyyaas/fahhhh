@@ -1,4 +1,3 @@
-
 const mongoose = require("mongoose");
 const Timetable = require("../models/Timetable");
 const User = require("../models/User");
@@ -6,6 +5,7 @@ const Department = require("../models/Department");
 const Batch = require("../models/Batch");
 const Subject = require("../models/Subject");
 const Teacher = require("../models/Teacher");
+const { paginateQuery } = require("../utils/pagination");
 
 const DAYS = [
     "Monday",
@@ -26,18 +26,18 @@ const populateTimetable = (query) =>
     query.populate(timetablePopulation);
 
 // Validate required fields and time range.
-const validateTimetableData = (data) => {
+const validateTimetableData = (data = {}) => {
     const {
         batch,
         subject,
         teacher,
         day,
         startTime,
-        endTime, 
+        endTime,
     } = data;
 
     if (!batch || !subject || !teacher || !day ||
-        !startTime || !endTime ) {
+        !startTime || !endTime) {
         return "All timetable fields are required";
     }
 
@@ -64,7 +64,7 @@ const validateTimetableData = (data) => {
     return null;
 };
 
-// Prevent overlapping entries for the same batch, teacher, or room.
+// Prevent overlapping entries for the same batch or teacher.
 const findScheduleConflict = async (data, excludeId = null) => {
     const query = {
         day: data.day,
@@ -73,7 +73,7 @@ const findScheduleConflict = async (data, excludeId = null) => {
         endTime: { $gt: data.startTime },
         $or: [
             { batch: data.batch },
-            { teacher: data.teacher}
+            { teacher: data.teacher }
         ]
     };
 
@@ -92,7 +92,6 @@ const findScheduleConflict = async (data, excludeId = null) => {
     if (conflict.teacher.toString() === data.teacher.toString()) {
         return "This teacher is already assigned during this time";
     }
- 
 
     return "Timetable conflict detected";
 };
@@ -123,7 +122,8 @@ const isHodTimetableAssignmentAuthorized = async (req, data) => {
 // CREATE timetable entry
 exports.createTimetable = async (req, res) => {
     try {
-        const validationError = validateTimetableData(req.body);
+        const body = req.body ?? {};
+        const validationError = validateTimetableData(body);
 
         if (validationError) {
             return res.status(400).json({
@@ -131,14 +131,14 @@ exports.createTimetable = async (req, res) => {
                 message: validationError
             });
         }
-        if (!await isHodTimetableAssignmentAuthorized(req, req.body)) {
+        if (!await isHodTimetableAssignmentAuthorized(req, body)) {
             return res.status(403).json({
                 success: false,
                 message: "Forbidden"
             });
         }
 
-        const conflict = await findScheduleConflict(req.body);
+        const conflict = await findScheduleConflict(body);
 
         if (conflict) {
             return res.status(409).json({
@@ -148,22 +148,22 @@ exports.createTimetable = async (req, res) => {
         }
 
         const timetable = await Timetable.create({
-            batch: req.body.batch,
-            subject: req.body.subject,
-            teacher: req.body.teacher,
-            day: req.body.day,
-            startTime: req.body.startTime,
-            endTime: req.body.endTime, 
+            batch: body.batch,
+            subject: body.subject,
+            teacher: body.teacher,
+            day: body.day,
+            startTime: body.startTime,
+            endTime: body.endTime,
         });
 
-        await populateTimetable(
+        const populatedTimetable = await populateTimetable(
             Timetable.findById(timetable._id)
         );
 
         return res.status(201).json({
             success: true,
             message: "Timetable entry created",
-            timetable
+            timetable: populatedTimetable || timetable
         });
     } catch (error) {
         console.error("Create timetable request failed");
@@ -209,13 +209,17 @@ exports.getTimetable = async (req, res) => {
 // GET timetable by batch
 exports.getBatchTimetable = async (req, res) => {
     try {
-        const timetable = await populateTimetable(
-            Timetable.find({ batch: req.params.id })
+        const { items: timetable, pagination } = await paginateQuery(
+            Timetable,
+            { batch: req.params.id },
+            (query) => populateTimetable(query).sort({ day: 1, startTime: 1, _id: 1 }),
+            req.query
         );
 
         return res.status(200).json({
             success: true,
-            timetable
+            timetable,
+            ...pagination
         });
     } catch (error) {
         return res.status(500).json({
@@ -254,7 +258,8 @@ exports.updateTimetable = async (req, res) => {
             });
         }
 
-        const validationError = validateTimetableData(req.body);
+        const body = req.body ?? {};
+        const validationError = validateTimetableData(body);
 
         if (validationError) {
             return res.status(400).json({
@@ -262,7 +267,7 @@ exports.updateTimetable = async (req, res) => {
                 message: validationError
             });
         }
-        if (!await isHodTimetableAssignmentAuthorized(req, req.body)) {
+        if (!await isHodTimetableAssignmentAuthorized(req, body)) {
             return res.status(403).json({
                 success: false,
                 message: "Forbidden"
@@ -285,7 +290,7 @@ exports.updateTimetable = async (req, res) => {
         }
 
         const conflict = await findScheduleConflict(
-            req.body,
+            body,
             req.params.id
         );
 
@@ -296,12 +301,12 @@ exports.updateTimetable = async (req, res) => {
             });
         }
 
-        existing.batch = req.body.batch;
-        existing.subject = req.body.subject;
-        existing.teacher = req.body.teacher;
-        existing.day = req.body.day;
-        existing.startTime = req.body.startTime;
-        existing.endTime = req.body.endTime; 
+        existing.batch = body.batch;
+        existing.subject = body.subject;
+        existing.teacher = body.teacher;
+        existing.day = body.day;
+        existing.startTime = body.startTime;
+        existing.endTime = body.endTime;
 
         await existing.save();
         await existing.populate(timetablePopulation);

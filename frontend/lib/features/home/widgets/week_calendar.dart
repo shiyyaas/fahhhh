@@ -4,9 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:fahhhh/core/theme_data/app_text_styles.dart';
 import 'package:fahhhh/core/theme_data/app_colors.dart';
 
-
 class WeekCalendar extends StatefulWidget {
-
   final DateTime selectedDate;
   final Function(DateTime) onDateSelected;
   final double chipWidth;
@@ -35,12 +33,14 @@ class _WeekCalendarState extends State<WeekCalendar> {
     super.initState();
     final now = DateTime.now();
     _today = DateTime(now.year, now.month, now.day);
-    _weekDays = List.generate(7, (index) => _today.add(Duration(days: index - 3)));
+    _weekDays = List.generate(
+      7,
+      (index) => _today.add(Duration(days: index - 3)),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-
     return SizedBox(
       height: widget.chipHeight + 20,
       child: ListView.builder(
@@ -96,8 +96,8 @@ class _WeekCalendarState extends State<WeekCalendar> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                    Text(
-                      date.day.toString().padLeft(2, '0'),
+                  Text(
+                    date.day.toString().padLeft(2, '0'),
                     style: AppTextStyles.sfPRO.copyWith(
                       fontSize: 26,
                       fontWeight: FontWeight.w600,
@@ -127,16 +127,7 @@ class _WeekCalendarState extends State<WeekCalendar> {
   }
 
   String _getWeekDay(DateTime date) {
-    const List<String> days = [
-      'Mon',
-      'Tue',
-      'Wed',
-      'Thu',
-      'Fri',
-      'Sat',
-      'Sun',
-    ];
+    const List<String> days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
     return days[date.weekday - 1];
   }
-
 }

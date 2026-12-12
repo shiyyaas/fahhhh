@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const PDFDocument = require("pdfkit");
 const path = require("path");
 const Attendance = require("../models/Attendance");
@@ -10,6 +11,7 @@ const Teacher = require("../models/Teacher");
 const User = require("../models/User");
 const Department = require("../models/Department");
 const { effectivePresent, attendancePercentage, formatAttendancePercentage } = require("../utils/attendanceCalculations");
+const { computeAttendanceStats } = require("../utils/attendanceStats");
 
 // Student Report
 exports.getStudentReport = async (req, res) => {
@@ -979,6 +981,11 @@ exports.downloadStudentSubjectReport = async (req, res) => {
 exports.downloadSubjectReport = async (req, res) => {
     try {
         const subjectId = req.params.subjectId;
+        const batchId = req.query?.batchId;
+        if (batchId !== undefined &&
+            (typeof batchId !== "string" || !mongoose.Types.ObjectId.isValid(batchId))) {
+            return res.status(400).json({ success: false, message: "Invalid batch ID" });
+        }
         const subject = await Subject.findById(subjectId);
         if (!subject) {
             return res.status(404).json({
@@ -987,11 +994,13 @@ exports.downloadSubjectReport = async (req, res) => {
             });
         }
 
+        let department;
         if (req.user && req.user.role === "HOD") {
             const user = await User.findById(req.user.userId).select("role department");
             if (!user || !user.department) {
                 return res.status(403).json({ success: false, message: "Forbidden" });
             }
+            department = user.department;
             const dept = await Department.findOne({ departmentName: user.department }).select("_id");
             if (!dept || (subject.departments && subject.departments.length > 0 &&
                 !subject.departments.some(d => String(d) === String(dept._id)))) {
@@ -999,11 +1008,26 @@ exports.downloadSubjectReport = async (req, res) => {
             }
         }
 
+        const filter = { subject: subjectId };
+        let batch;
+        if (batchId !== undefined) {
+            batch = await Batch.findById(batchId);
+            if (!batch) {
+                return res.status(404).json({ success: false, message: "Batch not found" });
+            }
+            if (department && batch.department !== department) {
+                return res.status(403).json({ success: false, message: "Forbidden" });
+            }
+            filter.batch = batch._id;
+        }
+
         const latePolicy = process.env.LATE_AS || "present";
-        const totalAttendance = await Attendance.countDocuments({ subject: subjectId });
-        const presentAttendance = await Attendance.countDocuments({ subject: subjectId, status: "Present" });
-        const lateAttendance = await Attendance.countDocuments({ subject: subjectId, status: "Late" });
-        const absentAttendance = await Attendance.countDocuments({ subject: subjectId, status: "Absent" });
+        const [totalAttendance, presentAttendance, lateAttendance, absentAttendance] = await Promise.all([
+            Attendance.countDocuments(filter),
+            Attendance.countDocuments({ ...filter, status: "Present" }),
+            Attendance.countDocuments({ ...filter, status: "Late" }),
+            Attendance.countDocuments({ ...filter, status: "Absent" }),
+        ]);
 
         const attendancePct = formatAttendancePercentage(
             presentAttendance,
@@ -1031,13 +1055,15 @@ exports.downloadSubjectReport = async (req, res) => {
         doc.fontSize(11).text("FOR ADVANCED STUDIES, EDATHALA", 110, 60);
         doc.fontSize(8).text("Affiliated to Mahatma Gandhi University", 110, 80);
 
-        doc.fontSize(15).text("Subject Overall Attendance Report", 40, 110, { align: "center" });
+        doc.fontSize(15).text(batch ? "Subject Attendance by Class" : "Subject Overall Attendance Report", 40, 110, { align: "center" });
 
         doc.fontSize(10);
         doc.text(`Subject Name : ${subject.subjectName}`, 50, 145);
         doc.text(`Subject Code : ${subject.subjectCode}`, 50, 165);
         doc.text(`Semester     : Semester ${subject.semester || "N/A"}`, 320, 145);
         doc.text(`Credits      : ${subject.credits || 4}`, 320, 165);
+
+        if (batch) doc.text(`Class           : ${batch.batchName}`, 50, 182, { width: 480 });
 
         // Summary Statistics Box
         let boxY = 200;
@@ -1250,6 +1276,7 @@ exports.downloadDepartmentReport = async (req, res) => {
         const latePolicy = process.env.LATE_AS || "present";
         const batches = await Batch.find({ department: department.departmentName });
         const students = await Student.find({ department: department.departmentName });
+        const statsMap = await computeAttendanceStats(Attendance, students.map((s) => s._id));
 
         const doc = new PDFDocument({ margin: 40, size: "A4" });
         res.setHeader("Content-Type", "application/pdf");
@@ -1306,10 +1333,16 @@ exports.downloadDepartmentReport = async (req, res) => {
             let bDefaulters = 0;
 
             for (const st of batchStudents) {
-                const pres = await Attendance.countDocuments({ student: st._id, status: "Present" });
-                const late = await Attendance.countDocuments({ student: st._id, status: "Late" });
-                const abs = await Attendance.countDocuments({ student: st._id, status: "Absent" });
-                const tot = pres + late + abs;
+                const stStats = statsMap[String(st._id)] || {
+                    presentClasses: 0,
+                    lateClasses: 0,
+                    absentClasses: 0,
+                    totalClasses: 0
+                };
+                const pres = stStats.presentClasses;
+                const late = stStats.lateClasses;
+                const abs = stStats.absentClasses;
+                const tot = stStats.totalClasses || (pres + late + abs);
                 const eff = effectivePresent(pres, late, latePolicy);
                 const pct = tot === 0 ? 0 : attendancePercentage(pres, late, tot, latePolicy);
                 if (pct < 75) bDefaulters++;
@@ -1414,22 +1447,20 @@ exports.downloadDefaultersReport = async (req, res) => {
         }
 
         const latePolicy = process.env.LATE_AS || "present";
+        const statsMap = await computeAttendanceStats(Attendance, students.map((s) => s._id));
         const defaulters = [];
 
         for (const student of students) {
-            const presentClasses = await Attendance.countDocuments({
-                student: student._id,
-                status: "Present"
-            });
-            const lateClasses = await Attendance.countDocuments({
-                student: student._id,
-                status: "Late"
-            });
-            const absentClasses = await Attendance.countDocuments({
-                student: student._id,
-                status: "Absent"
-            });
-            const totalClasses = presentClasses + lateClasses + absentClasses;
+            const stStats = statsMap[String(student._id)] || {
+                presentClasses: 0,
+                lateClasses: 0,
+                absentClasses: 0,
+                totalClasses: 0
+            };
+            const presentClasses = stStats.presentClasses;
+            const lateClasses = stStats.lateClasses;
+            const absentClasses = stStats.absentClasses;
+            const totalClasses = stStats.totalClasses || (presentClasses + lateClasses + absentClasses);
             const percentage = totalClasses === 0
                 ? 0
                 : attendancePercentage(presentClasses, lateClasses, totalClasses, latePolicy);

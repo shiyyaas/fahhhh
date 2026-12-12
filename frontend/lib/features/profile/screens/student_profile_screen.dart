@@ -47,7 +47,10 @@ class StudentProfileScreen extends StatelessWidget {
                 onBack: () {
                   if (context.mounted) context.pop();
                 },
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
               ),
 
               // Avatar + name block.
@@ -55,37 +58,38 @@ class StudentProfileScreen extends StatelessWidget {
                 child: Column(
                   children: [
                     const SizedBox(height: 32),
-                    
-                  Container(
-                    width: 99,
-                    height: 99,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(color: AppColors.border, width: 1),
+
+                    Container(
+                      width: 99,
+                      height: 99,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: AppColors.border, width: 1),
+                      ),
+                      child: ClipOval(
+                        child:
+                            profile.imageUrl != null &&
+                                profile.imageUrl!.startsWith('http')
+                            ? Image.network(
+                                profile.imageUrl!,
+                                width: 99,
+                                height: 99,
+                                fit: BoxFit.cover,
+                                errorBuilder: (context, error, stackTrace) {
+                                  return Image.asset(
+                                    'assets/images/student.png',
+                                    fit: BoxFit.cover,
+                                  );
+                                },
+                              )
+                            : Image.asset(
+                                'assets/images/student.png',
+                                width: 99,
+                                height: 99,
+                                fit: BoxFit.cover,
+                              ),
+                      ),
                     ),
-                    child: ClipOval(
-                      child: profile.imageUrl != null &&
-                              profile.imageUrl!.startsWith('http')
-                          ? Image.network(
-                              profile.imageUrl!,
-                              width: 99,
-                              height: 99,
-                              fit: BoxFit.cover,
-                              errorBuilder: (context, error, stackTrace) {
-                                return Image.asset(
-                                  'assets/images/student.png',
-                                  fit: BoxFit.cover,
-                                );
-                              },
-                            )
-                          : Image.asset(
-                              'assets/images/student.png',
-                              width: 99,
-                              height: 99,
-                              fit: BoxFit.cover,
-                            ),
-                    ),
-                  ),
 
                     const SizedBox(height: 16),
                     Text(
@@ -126,7 +130,9 @@ class StudentProfileScreen extends StatelessWidget {
                     const SizedBox(height: 36),
                     GestureDetector(
                       onTap: () {
-                        if (context.mounted) context.push('/attendance-history');
+                        if (context.mounted) {
+                          context.push('/attendance-history');
+                        }
                       },
                       child: Container(
                         height: 39,
@@ -238,7 +244,10 @@ class _InfoCard extends StatelessWidget {
           return Column(
             children: [
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 16,
+                ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -271,8 +280,7 @@ class _InfoCard extends StatelessWidget {
                   ],
                 ),
               ),
-              if (!isLast)
-                const Divider(height: 1, color: Color(0xFFF3F4F6)),
+              if (!isLast) const Divider(height: 1, color: Color(0xFFF3F4F6)),
             ],
           );
         }),
